@@ -483,6 +483,8 @@ function renderWebImages(row, images) {
     const u = im.url || "";
     if (!u || seen.has(u)) return;
     seen.add(u);
+    const dom = im.domain || (() => { try { return new URL(im.source_url || u).hostname.replace(/^www\./, ""); } catch { return "web"; } })();
+    const favUrl = `https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(dom)}`;
     const card = document.createElement("div");
     card.className = "web-img-card";
     const img = document.createElement("img");
@@ -492,7 +494,7 @@ function renderWebImages(row, images) {
     img.onerror = () => card.remove();
     const badge = document.createElement("div");
     badge.className = "web-img-dom";
-    badge.textContent = im.domain || im.title || "Web";
+    badge.innerHTML = `<img class="mini-fav" src="${esc(favUrl)}" alt="" onerror="this.style.display='none'" /><span>${esc(dom)}</span>`;
     card.appendChild(img);
     card.appendChild(badge);
     card.addEventListener("click", () => openLightbox(u, im.title, im.source_url));
@@ -511,9 +513,34 @@ function renderSources(row, sources) {
     }
   });
   if (!deduped.length) return;
+  const wasOpen = Boolean(row.querySelector(".sources-grid:not(.hidden)"));
   row.classList.remove("hidden");
-  row.innerHTML = `<div class="sources-label">${SVG.globe}<span>Sources (${deduped.length})</span></div><div class="sources-grid"></div>`;
+
+  const favSeen = new Set();
+  const stackImgs = [];
+  deduped.forEach((s) => {
+    const dom = s.domain || (() => { try { return new URL(s.url).hostname.replace(/^www\./, ""); } catch { return "web"; } })();
+    const fav = s.favicon || `https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(dom)}`;
+    if (!favSeen.has(dom) && stackImgs.length < 4) {
+      favSeen.add(dom);
+      stackImgs.push(`<img src="${esc(fav)}" alt="${esc(dom)}" title="${esc(dom)}" onerror="this.style.display='none'" />`);
+    }
+  });
+
+  row.innerHTML = `
+    <button class="sources-pill${wasOpen ? " open" : ""}" type="button">
+      <span class="fav-stack">${stackImgs.join("")}</span>
+      <span>Sources (${deduped.length})</span>
+      <span class="pill-chev">${SVG.chevron}</span>
+    </button>
+    <div class="sources-grid${wasOpen ? "" : " hidden"}"></div>
+  `;
+  const pill = row.querySelector(".sources-pill");
   const grid = row.querySelector(".sources-grid");
+  pill.addEventListener("click", () => {
+    const hiddenNow = grid.classList.toggle("hidden");
+    pill.classList.toggle("open", !hiddenNow);
+  });
   deduped.forEach((s) => {
     const dom = s.domain || (() => { try { return new URL(s.url).hostname.replace(/^www\./, ""); } catch { return "web"; } })();
     const fav = s.favicon || `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(dom)}`;

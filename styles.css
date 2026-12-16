@@ -598,36 +598,57 @@ button, input, textarea { font-family: inherit; }
   position: absolute;
   left: 7px;
   bottom: 7px;
-  right: 7px;
+  max-width: calc(100% - 14px);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 3px 7px;
   border-radius: 7px;
-  background: rgba(6, 9, 15, 0.8);
+  background: rgba(6, 9, 15, 0.84);
   backdrop-filter: blur(6px);
   color: #e2e8f0;
   font-size: 0.7rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
+.web-img-dom span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-fav { width: 12px !important; height: 12px !important; border-radius: 3px; flex-shrink: 0; }
 
 .sources-wrap {
   padding-top: 10px;
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 9px;
 }
-.sources-label {
+.sources-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
+.sources-pill:hover { border-color: var(--accent); background: #1f273a; }
+.fav-stack { display: inline-flex; align-items: center; }
+.fav-stack img {
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 1.5px solid var(--surface);
+  background: #0b0d12;
+  margin-left: -4px;
+}
+.fav-stack img:first-child { margin-left: 0; }
+.pill-chev { display: inline-flex; transition: transform 0.16s ease; color: var(--muted); }
+.sources-pill.open .pill-chev { transform: rotate(180deg); color: var(--accent); }
 .sources-grid {
+  width: 100%;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 8px;
