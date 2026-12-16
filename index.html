@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AUTO AGENT — Unified AI Chat &amp; Autonomous Workspace</title>
+  <link rel="stylesheet" href="styles.css?v=20261216b" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Minimal Left Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-head">
+        <div class="brand">
+          <span class="brand-orb"></span>
+          <span>AUTO AGENT</span>
+        </div>
+        <button id="newChatBtn" class="btn-new" type="button">+ New Chat</button>
+        <div class="search-row">
+          <input id="convSearchInput" type="search" placeholder="Search conversations..." />
+          <button id="toggleArchivedBtn" class="btn-icon-sm" type="button" title="Show Archived">Arch</button>
+        </div>
+      </div>
+
+      <div id="convList" class="conv-list"></div>
+
+      <div class="sidebar-foot">
+        <button id="openMemoryBtn" class="foot-btn" type="button">Memory</button>
+        <button id="openUsageBtn" class="foot-btn" type="button">Usage</button>
+        <button id="openSetupBtn" class="foot-btn" type="button">Setup Info</button>
+        <button id="logoutBtn" class="foot-btn danger" type="button">API Key</button>
+      </div>
+    </aside>
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Main Conversation Workspace -->
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobileMenuBtn" class="btn-icon" type="button" aria-label="Toggle Sidebar">&#9776;</button>
+          <span id="activeConvTitle" class="conv-title">New Conversation</span>
+        </div>
+        <div class="topbar-right">
+          <span id="modeIndicator" class="mode-pill">Standard Chat</span>
+          <button id="exportMdBtn" class="btn-top" type="button" title="Export Markdown">Export</button>
+        </div>
+      </header>
+
+      <main id="chatStream" class="chat-stream">
+        <div id="emptyWelcome" class="welcome">
+          <div class="welcome-orb"></div>
+          <h1>AUTO AGENT</h1>
+          <p>One unified conversation for normal chat, autonomous multi-step agent execution, live web search, file analysis, browser JS/HTML sandbox, charts, and image generation.</p>
+          <div class="welcome-hints">
+            <button class="hint-chip" data-agent="1" data-search="1" data-prompt="Research the top 3 free static hosting platforms and compare them in a clean Markdown table with sources.">Research &amp; Compare</button>
+            <button class="hint-chip" data-agent="1" data-prompt="Compute monthly savings growth for 6 months (10000/mo at 8% annual) using run_js and generate an SVG bar chart with generate_chart_svg.">Analyze &amp; Chart</button>
+            <button class="hint-chip" data-agent="1" data-prompt="Write index.html and styles.css in the browser sandbox for a modern dark pricing card and preview it.">Build &amp; Preview UI</button>
+          </div>
+        </div>
+      </main>
+
+      <button id="jumpBottomBtn" class="jump-bottom hidden" type="button">&darr; Latest</button>
+
+      <!-- Unified Bottom Composer -->
+      <footer class="composer-shell">
+        <div id="dropZone" class="composer-box">
+          <div id="attachmentBar" class="attachment-bar hidden"></div>
+
+          <textarea
+            id="promptInput"
+            rows="1"
+            placeholder="Message AUTO AGENT... (drop CSV/JSON/TXT/Code/Images, or enable Agent Mode below)"
+          ></textarea>
+
+          <div class="composer-bar">
+            <div class="composer-tools">
+              <input id="fileInput" type="file" multiple class="hidden" />
+              <button id="attachBtn" class="tool-icon" type="button" title="Attach files (CSV, JSON, TXT, Code, Images)">
+                &#128206;
+              </button>
+              <button id="agentToggleBtn" class="tool-icon" type="button" title="Toggle Autonomous Agent Mode">
+                &#9889; <span>Agent</span>
+              </button>
+              <button id="searchToggleBtn" class="tool-icon" type="button" title="Toggle Web Search Grounding">
+                &#127760; <span>Search</span>
+              </button>
+              <button id="imageToggleBtn" class="tool-icon" type="button" title="Generate Image">
+                &#127912; <span>Image</span>
+              </button>
+              <button id="voiceBtn" class="tool-icon" type="button" title="Voice Input">
+                &#127908;
+              </button>
+              <div class="more-menu-wrap">
+                <button id="moreToolsBtn" class="tool-icon" type="button" title="More Options">+</button>
+                <div id="moreToolsMenu" class="more-menu hidden">
+                  <label class="menu-check">
+                    <input id="approveCheck" type="checkbox" checked />
+                    <span>Require approval for code/file writes</span>
+                  </label>
+                  <button id="projectCtxBtn" class="menu-item" type="button">Edit Project Context</button>
+                  <button id="continueBtn" class="menu-item" type="button">Continue Last Response</button>
+                  <button id="exportJsonBtn" class="menu-item" type="button">Export JSON</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="composer-send">
+              <span id="streamStatus" class="stream-status hidden"></span>
+              <button id="stopBtn" class="btn-stop hidden" type="button">Stop</button>
+              <button id="sendBtn" class="btn-send" type="button">Send &uarr;</button>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Gemini API Key Modal -->
+  <div id="authModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="welcome-orb sm"></div>
+      <h2>Connect AUTO AGENT</h2>
+      <p>Browser Edition — enter your Gemini API Key (stored strictly in <code>sessionStorage</code>, never uploaded to GitHub).</p>
+      <form id="authForm" class="stack">
+        <input id="authPassInput" type="password" placeholder="Paste Gemini API Key..." required />
+        <p id="authErr" class="err-txt hidden"></p>
+        <div class="row-actions">
+          <button class="btn-primary" type="submit">Connect &rarr;</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Info / Memory / Usage Modal -->
+  <div id="infoModal" class="modal hidden">
+    <div class="modal-backdrop" data-close-info></div>
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h3 id="infoModalTitle">Info</h3>
+        <button class="btn-icon" type="button" data-close-info>&times;</button>
+      </div>
+      <div id="infoModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="app.js?v=20261216b"></script>
+</body>
+</html>
