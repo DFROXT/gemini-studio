@@ -205,22 +205,43 @@ async function loadConversations() {
   }
 }
 
+const SVG = {
+  spark: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>',
+  zap: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+  pin: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1V3H8v2a1 1 0 0 1 1 1z"/></svg>',
+  edit: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  archive: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>',
+  trash: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
+  check: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+  loader: '<svg class="spin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>',
+  x: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+  circle: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>',
+  chevron: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
+  copy: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  regen: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+  cont: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>',
+  globe: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+  ext: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+  download: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+};
+
 function renderConvList() {
   convList.innerHTML = "";
   conversations.forEach((c) => {
     const el = document.createElement("div");
     el.className = `conv-item${c.id === activeConvId ? " active" : ""}`;
     el.innerHTML = `
-      <span class="conv-name">${c.pinned ? "&#128204; " : ""}${esc(c.title)}</span>
+      <span class="conv-name">${c.pinned ? `<span style="color:var(--accent);vertical-align:middle;margin-right:4px">${SVG.pin}</span>` : ""}${esc(c.title)}</span>
       <div class="conv-actions">
-        <button class="conv-act" data-act="pin" title="Pin">${c.pinned ? "Unpin" : "Pin"}</button>
-        <button class="conv-act" data-act="rename" title="Rename">Ed</button>
-        <button class="conv-act" data-act="archive" title="Archive">${c.archived ? "Un" : "Ar"}</button>
-        <button class="conv-act" data-act="del" title="Delete">&times;</button>
+        <button class="conv-act" data-act="pin" title="${c.pinned ? "Unpin" : "Pin"}">${SVG.pin}</button>
+        <button class="conv-act" data-act="rename" title="Rename">${SVG.edit}</button>
+        <button class="conv-act" data-act="archive" title="${c.archived ? "Unarchive" : "Archive"}">${SVG.archive}</button>
+        <button class="conv-act" data-act="del" title="Delete">${SVG.trash}</button>
       </div>
     `;
     el.addEventListener("click", async (e) => {
-      const act = e.target.dataset?.act;
+      const btn = e.target.closest("[data-act]");
+      const act = btn?.dataset?.act;
       if (!act) {
         await selectConversation(c.id);
         closeMobileSidebar();
@@ -284,6 +305,7 @@ function renderSavedMessage(m) {
     ui.thoughtContent.textContent = m.thought;
   }
   ui.mdBody.innerHTML = renderMarkdown(m.content);
+  if (m.meta?.web_images?.length) renderWebImages(ui.webImagesRow, m.meta.web_images);
   if (m.meta?.sources?.length) renderSources(ui.sourcesRow, m.meta.sources);
   if (m.meta?.artifacts?.length) renderArtifacts(ui.artifactsRow, m.meta.artifacts);
   wireMsgActions(ui, m);
@@ -296,7 +318,7 @@ function appendUserMsg(m) {
   wrap.innerHTML = `
     <div class="bubble-user">${esc(m.content)}</div>
     <div class="msg-actions">
-      <button class="msg-act" type="button" data-edit>Edit</button>
+      <button class="msg-act" type="button" data-edit>${SVG.edit}<span>Edit</span></button>
     </div>
   `;
   wrap.querySelector("[data-edit]").addEventListener("click", async () => {
@@ -320,9 +342,13 @@ function createAssistantUI(showSkeleton = true) {
   wrap.className = "msg-wrap";
   wrap.innerHTML = `
     <div class="bubble-assistant">
+      <div class="assistant-head">
+        <span class="ai-avatar">${SVG.spark}</span>
+        <span>AUTO AGENT</span>
+      </div>
       <div class="agent-panel hidden">
         <div class="agent-panel-head">
-          <span>&#9889; AGENT EXECUTION</span>
+          <span style="display:inline-flex;align-items:center;gap:6px">${SVG.zap} AGENT EXECUTION</span>
           <div class="agent-controls">
             <button class="ag-btn hidden" data-pause type="button">Pause</button>
             <button class="ag-btn hidden" data-resume type="button">Resume</button>
@@ -338,20 +364,21 @@ function createAssistantUI(showSkeleton = true) {
         </div>
       </div>
       <div class="thought-box hidden">
-        <button class="thought-btn" type="button"><span>Reasoning</span><span>&#9662;</span></button>
+        <button class="thought-btn" type="button"><span style="display:inline-flex;align-items:center;gap:6px">${SVG.spark} Reasoning</span>${SVG.chevron}</button>
         <div class="thought-content hidden"></div>
       </div>
       <div class="skeleton${showSkeleton ? "" : " hidden"}">
         <div class="skel-line s1"></div>
         <div class="skel-line s2"></div>
       </div>
+      <div class="web-images-strip hidden"></div>
       <div class="md-body"></div>
       <div class="artifacts-row hidden"></div>
-      <div class="sources-row hidden"></div>
+      <div class="sources-wrap hidden"></div>
       <div class="msg-actions">
-        <button class="msg-act" type="button" data-copy-msg>Copy</button>
-        <button class="msg-act" type="button" data-regen>Regenerate</button>
-        <button class="msg-act" type="button" data-cont>Continue</button>
+        <button class="msg-act" type="button" data-copy-msg>${SVG.copy}<span>Copy</span></button>
+        <button class="msg-act" type="button" data-regen>${SVG.regen}<span>Regenerate</span></button>
+        <button class="msg-act" type="button" data-cont>${SVG.cont}<span>Continue</span></button>
       </div>
     </div>
   `;
@@ -381,9 +408,10 @@ function createAssistantUI(showSkeleton = true) {
     thoughtBox: wrap.querySelector(".thought-box"),
     thoughtContent,
     skeleton: wrap.querySelector(".skeleton"),
+    webImagesRow: wrap.querySelector(".web-images-strip"),
     mdBody: wrap.querySelector(".md-body"),
     artifactsRow: wrap.querySelector(".artifacts-row"),
-    sourcesRow: wrap.querySelector(".sources-row"),
+    sourcesRow: wrap.querySelector(".sources-wrap"),
     copyMsgBtn: wrap.querySelector("[data-copy-msg]"),
     regenBtn: wrap.querySelector("[data-regen]"),
     contBtn: wrap.querySelector("[data-cont]"),
@@ -406,11 +434,11 @@ function renderSteps(ui, steps) {
   let doneCount = 0;
   steps.forEach((s) => {
     if (s.status === "done") doneCount++;
-    const icon = s.status === "done" ? "✓" : s.status === "in_progress" ? "●" : s.status === "error" ? "✕" : "○";
+    const icon = s.status === "done" ? SVG.check : s.status === "in_progress" ? SVG.loader : s.status === "error" ? SVG.x : SVG.circle;
     const row = document.createElement("div");
     row.className = "step-row";
     row.innerHTML = `
-      <span class="step-left st-${s.status}"><span>${icon}</span><span>${esc(s.title)}</span></span>
+      <span class="step-left st-${s.status}">${icon}<span>${esc(s.title)}</span></span>
       <span class="st-${s.status}" style="font-size:0.74rem">${esc(s.detail || "")}</span>
     `;
     ui.agentSteps.appendChild(row);
@@ -419,20 +447,78 @@ function renderSteps(ui, steps) {
   ui.progressFill.style.width = `${pct}%`;
 }
 
-function renderSources(row, sources) {
+function openLightbox(url, title, sourceUrl) {
+  const modal = document.getElementById("lightboxModal");
+  document.getElementById("lightboxImg").src = url;
+  document.getElementById("lightboxCaption").textContent = title || "Web image";
+  const srcLink = document.getElementById("lightboxSource");
+  if (sourceUrl) {
+    srcLink.href = sourceUrl;
+    srcLink.classList.remove("hidden");
+  } else {
+    srcLink.classList.add("hidden");
+  }
+  modal.classList.remove("hidden");
+}
+
+function renderWebImages(row, images) {
+  if (!row || !images || !images.length) return;
   row.classList.remove("hidden");
   row.innerHTML = "";
   const seen = new Set();
+  images.forEach((im) => {
+    const u = im.url || "";
+    if (!u || seen.has(u)) return;
+    seen.add(u);
+    const card = document.createElement("div");
+    card.className = "web-img-card";
+    const img = document.createElement("img");
+    img.src = u;
+    img.alt = im.title || "Web result image";
+    img.loading = "lazy";
+    img.onerror = () => card.remove();
+    const badge = document.createElement("div");
+    badge.className = "web-img-dom";
+    badge.textContent = im.domain || im.title || "Web";
+    card.appendChild(img);
+    card.appendChild(badge);
+    card.addEventListener("click", () => openLightbox(u, im.title, im.source_url));
+    row.appendChild(card);
+  });
+}
+
+function renderSources(row, sources) {
+  if (!row || !sources || !sources.length) return;
+  const deduped = [];
+  const seen = new Set();
   sources.forEach((s) => {
-    if (seen.has(s.url)) return;
-    seen.add(s.url);
+    if (s.url && !seen.has(s.url)) {
+      seen.add(s.url);
+      deduped.push(s);
+    }
+  });
+  if (!deduped.length) return;
+  row.classList.remove("hidden");
+  row.innerHTML = `<div class="sources-label">${SVG.globe}<span>Sources (${deduped.length})</span></div><div class="sources-grid"></div>`;
+  const grid = row.querySelector(".sources-grid");
+  deduped.forEach((s) => {
+    const dom = s.domain || (() => { try { return new URL(s.url).hostname.replace(/^www\./, ""); } catch { return "web"; } })();
+    const fav = s.favicon || `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(dom)}`;
     const a = document.createElement("a");
-    a.className = "chip-link";
+    a.className = "source-card";
     a.href = s.url;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
-    a.textContent = s.title;
-    row.appendChild(a);
+    a.innerHTML = `
+      <div class="source-top">
+        <img class="source-fav" src="${esc(fav)}" alt="" onerror="this.style.display='none'" />
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(dom)}</span>
+        ${SVG.ext}
+      </div>
+      <div class="source-title">${esc(s.title || dom)}</div>
+      ${s.snippet ? `<div class="source-snip">${esc(s.snippet)}</div>` : ""}
+    `;
+    grid.appendChild(a);
   });
 }
 
@@ -444,7 +530,7 @@ function renderArtifacts(row, artifacts) {
     link.className = "chip-link";
     link.href = apiUrl(`/api/files/${a.attachment_id}/download?token=${encodeURIComponent(token)}`);
     link.target = "_blank";
-    link.textContent = `Download ${a.filename}`;
+    link.innerHTML = `${SVG.download}<span>${esc(a.filename)}</span>`;
     row.appendChild(link);
   });
 }
@@ -452,8 +538,8 @@ function renderArtifacts(row, artifacts) {
 function wireMsgActions(ui, msgObj) {
   ui.copyMsgBtn.addEventListener("click", async () => {
     await navigator.clipboard.writeText(msgObj.content || "");
-    ui.copyMsgBtn.textContent = "Copied ✓";
-    setTimeout(() => (ui.copyMsgBtn.textContent = "Copy"), 1300);
+    ui.copyMsgBtn.innerHTML = `${SVG.check}<span>Copied</span>`;
+    setTimeout(() => (ui.copyMsgBtn.innerHTML = `${SVG.copy}<span>Copy</span>`), 1300);
   });
   ui.regenBtn.addEventListener("click", async () => {
     if (!activeConvId) return;
@@ -538,6 +624,7 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
   let textAcc = "";
   let thoughtAcc = "";
   let sourcesAcc = [];
+  let webImagesAcc = [];
   let artifactsAcc = [];
   const toolCards = new Map();
 
@@ -646,7 +733,7 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
           box.className = "tool-box";
           box.innerHTML = `
             <div class="tool-head">
-              <strong>&#9889; ${esc(data.name)}</strong>
+              <strong style="display:inline-flex;align-items:center;gap:6px">${SVG.zap} ${esc(data.name)}</strong>
               <span class="st-${data.status}">${esc(data.status)}</span>
             </div>
             <div class="tool-args">${esc(JSON.stringify(data.args))}</div>
@@ -692,8 +779,14 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
           artifactsAcc.push(data);
           renderArtifacts(ui.artifactsRow, artifactsAcc);
         } else if (ev === "grounding") {
-          sourcesAcc = sourcesAcc.concat(data.sources || []);
-          renderSources(ui.sourcesRow, sourcesAcc);
+          if (data.images?.length) {
+            webImagesAcc = webImagesAcc.concat(data.images);
+            renderWebImages(ui.webImagesRow, webImagesAcc);
+          }
+          if (data.sources?.length) {
+            sourcesAcc = sourcesAcc.concat(data.sources);
+            renderSources(ui.sourcesRow, sourcesAcc);
+          }
         } else if (ev === "text") {
           ui.skeleton.classList.add("hidden");
           streamStatus.textContent = "Responding...";
@@ -786,7 +879,7 @@ chatStream.addEventListener("click", async (e) => {
   const copyB64 = e.target.dataset?.copy;
   if (copyB64) {
     await navigator.clipboard.writeText(decodeURIComponent(escape(atob(copyB64))));
-    e.target.textContent = "Copied ✓";
+    e.target.textContent = "Copied";
     setTimeout(() => (e.target.textContent = "Copy"), 1300);
   }
   const prevB64 = e.target.dataset?.preview;
@@ -871,6 +964,9 @@ sidebarBackdrop.addEventListener("click", closeMobileSidebar);
 
 document.querySelectorAll("[data-close-info]").forEach((el) => {
   el.addEventListener("click", () => infoModal.classList.add("hidden"));
+});
+document.querySelectorAll("[data-close-lightbox]").forEach((el) => {
+  el.addEventListener("click", () => document.getElementById("lightboxModal").classList.add("hidden"));
 });
 
 document.getElementById("openMemoryBtn").addEventListener("click", async () => {

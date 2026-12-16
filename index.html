@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AUTO AGENT — Unified AI Chat &amp; Autonomous Workspace</title>
-  <link rel="stylesheet" href="styles.css?v=20261216e" />
+  <link rel="stylesheet" href="styles.css?v=20261216f" />
 </head>
 <body>
   <div class="app-shell">
@@ -12,86 +12,133 @@
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-head">
         <div class="brand">
-          <span class="brand-orb"></span>
+          <span class="brand-orb">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+          </span>
           <span>AUTO AGENT</span>
         </div>
-        <button id="newChatBtn" class="btn-new" type="button">+ New Chat</button>
+        <button id="newChatBtn" class="btn-new" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          <span>New Chat</span>
+        </button>
         <div class="search-row">
-          <input id="convSearchInput" type="search" placeholder="Search conversations..." />
-          <button id="toggleArchivedBtn" class="btn-icon-sm" type="button" title="Show Archived">Arch</button>
+          <div class="search-input-wrap">
+            <svg class="search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input id="convSearchInput" type="search" placeholder="Search chats..." />
+          </div>
+          <button id="toggleArchivedBtn" class="btn-icon-sm" type="button" title="Show Archived">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>
+          </button>
         </div>
       </div>
 
       <div id="convList" class="conv-list"></div>
 
       <div class="sidebar-foot">
-        <button id="openMemoryBtn" class="foot-btn" type="button">Memory</button>
-        <button id="openProvidersBtn" class="foot-btn" type="button">Providers</button>
-        <button id="openUsageBtn" class="foot-btn" type="button">Usage &amp; Audit</button>
-        <button id="logoutBtn" class="foot-btn danger" type="button">Sign Out</button>
+        <button id="openMemoryBtn" class="foot-btn" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+          <span>Memory</span>
+        </button>
+        <button id="openProvidersBtn" class="foot-btn" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Providers</span>
+        </button>
+        <button id="openUsageBtn" class="foot-btn" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+          <span>Usage</span>
+        </button>
+        <button id="logoutBtn" class="foot-btn danger" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Sign Out</span>
+        </button>
       </div>
     </aside>
+
     <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
 
-    <!-- Main Conversation Workspace -->
+    <!-- Main Workspace -->
     <div class="main-col">
       <header class="topbar">
         <div class="topbar-left">
-          <button id="mobileMenuBtn" class="btn-icon" type="button" aria-label="Toggle Sidebar">&#9776;</button>
+          <button id="mobileMenuBtn" class="btn-icon" type="button" aria-label="Toggle Sidebar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
           <span id="activeConvTitle" class="conv-title">New Conversation</span>
         </div>
         <div class="topbar-right">
           <span id="modeIndicator" class="mode-pill">Standard Chat</span>
-          <button id="exportMdBtn" class="btn-top" type="button" title="Export Markdown">Export</button>
+          <button id="exportMdBtn" class="btn-subtle" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Export</span>
+          </button>
         </div>
       </header>
 
+      <!-- Central Message Area -->
       <main id="chatStream" class="chat-stream">
         <div id="emptyWelcome" class="welcome">
-          <div class="welcome-orb"></div>
+          <div class="welcome-orb">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+          </div>
           <h1>AUTO AGENT</h1>
-          <p>One unified conversation for chat, autonomous multi-step agent execution, live web research, file analysis, sandboxed coding, and image generation.</p>
+          <p>Unified AI chat, real-time web research with visuals, file intelligence, and autonomous VPS sandbox execution in one workspace.</p>
           <div class="welcome-hints">
-            <button class="hint-chip" data-agent="1" data-prompt="Research the top 3 static hosting platforms (GitHub Pages, Cloudflare Pages, Netlify) and compare them in a Markdown table with citations.">Research &amp; Compare</button>
-            <button class="hint-chip" data-agent="1" data-prompt="Write a Python script in the sandbox to calculate monthly compound savings for 12 months, run it, and generate an SVG bar chart.">Code &amp; Chart</button>
-            <button class="hint-chip" data-agent="0" data-search="1" data-prompt="Summarize the latest developments in open-weight AI models with sources.">Quick Web Search</button>
+            <button class="hint-chip" data-agent="1" data-prompt="Research the best free hosting platforms in 2026 and compare them in a clean table.">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              <span>Deep Web Research</span>
+            </button>
+            <button class="hint-chip" data-agent="1" data-prompt="Write a Python script in sandbox to compute Fibonacci numbers and execute it.">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+              <span>Run Sandbox Code</span>
+            </button>
+            <button class="hint-chip" data-agent="0" data-search="1" data-prompt="Search top tourist places near Dharampur Gujarat with photos and travel tips">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              <span>Visual Web Search</span>
+            </button>
           </div>
         </div>
       </main>
 
-      <button id="jumpBottomBtn" class="jump-bottom hidden" type="button">&darr; Latest</button>
+      <button id="jumpBottomBtn" class="jump-bottom hidden" type="button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
+        <span>Latest</span>
+      </button>
 
       <!-- Unified Bottom Composer -->
       <footer class="composer-shell">
-        <div id="dropZone" class="composer-box">
+        <div id="composerBox" class="composer-box">
           <div id="attachmentBar" class="attachment-bar hidden"></div>
-
           <textarea
             id="promptInput"
             rows="1"
-            placeholder="Message AUTO AGENT... (drop files here, or enable Agent Mode below)"
+            placeholder="Ask anything, search the web, or run commands in your VPS sandbox..."
           ></textarea>
 
           <div class="composer-bar">
             <div class="composer-tools">
               <input id="fileInput" type="file" multiple class="hidden" />
-              <button id="attachBtn" class="tool-icon" type="button" title="Attach files (PDF, DOCX, CSV, XLSX, Code, Images)">
-                &#128206;
+              <button id="attachBtn" class="tool-icon icon-only" type="button" title="Attach files (PDF, DOCX, CSV, XLSX, Code, Images)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
               </button>
               <button id="agentToggleBtn" class="tool-icon" type="button" title="Toggle Autonomous Agent Mode">
-                &#9889; <span>Agent</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <span>Agent</span>
               </button>
               <button id="searchToggleBtn" class="tool-icon" type="button" title="Toggle Web Search">
-                &#127760; <span>Search</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                <span>Search</span>
               </button>
               <button id="imageToggleBtn" class="tool-icon" type="button" title="Generate Image">
-                &#127912; <span>Image</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <span>Image</span>
               </button>
-              <button id="voiceBtn" class="tool-icon" type="button" title="Voice Input">
-                &#127908;
+              <button id="voiceBtn" class="tool-icon icon-only" type="button" title="Voice Input">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
               </button>
               <div class="more-menu-wrap">
-                <button id="moreToolsBtn" class="tool-icon" type="button" title="More Options">+</button>
+                <button id="moreToolsBtn" class="tool-icon icon-only" type="button" title="More Options">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
                 <div id="moreToolsMenu" class="more-menu hidden">
                   <label class="menu-check">
                     <input id="approveCheck" type="checkbox" />
@@ -106,8 +153,13 @@
 
             <div class="composer-send">
               <span id="streamStatus" class="stream-status hidden"></span>
-              <button id="stopBtn" class="btn-stop hidden" type="button">Stop</button>
-              <button id="sendBtn" class="btn-send" type="button">Send &uarr;</button>
+              <button id="stopBtn" class="btn-stop hidden" type="button" title="Stop Generation">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+                <span>Stop</span>
+              </button>
+              <button id="sendBtn" class="btn-send" type="button" title="Send Message">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+              </button>
             </div>
           </div>
         </div>
@@ -118,13 +170,15 @@
   <!-- Auth Modal -->
   <div id="authModal" class="modal hidden">
     <div class="modal-card">
-      <div class="welcome-orb sm"></div>
+      <div class="welcome-orb sm">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+      </div>
       <h2>Sign In to AUTO AGENT</h2>
       <p>Connect to your VPS sandbox backend and sign in with your access token or account.</p>
       <form id="authForm" class="stack">
         <input id="authBackendInput" type="text" placeholder="VPS Backend URL (blank = current host)" />
-        <input id="authUserInput" type="text" value="admin" placeholder="Username" />
-        <input id="authPassInput" type="password" placeholder="Access Token or Password" required />
+        <input id="authUserInput" type="text" value="admin" placeholder="Username" autocomplete="username" />
+        <input id="authPassInput" type="password" placeholder="Access Token or Password" autocomplete="current-password" required />
         <p id="authErr" class="err-txt hidden"></p>
         <div class="row-actions">
           <button class="btn-primary" type="submit">Sign In</button>
@@ -140,12 +194,29 @@
     <div class="modal-card wide">
       <div class="modal-head">
         <h3 id="infoModalTitle">Settings</h3>
-        <button class="btn-icon" type="button" data-close-info>&times;</button>
+        <button class="btn-icon" type="button" data-close-info>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div id="infoModalBody" class="modal-body"></div>
     </div>
   </div>
 
-  <script src="app.js?v=20261216e"></script>
+  <!-- Image Lightbox Modal -->
+  <div id="lightboxModal" class="modal hidden">
+    <div class="modal-backdrop" data-close-lightbox></div>
+    <div class="lightbox-card">
+      <button id="closeLightboxBtn" class="btn-icon lightbox-close" type="button" data-close-lightbox>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+      <img id="lightboxImg" src="" alt="" />
+      <div class="lightbox-meta">
+        <span id="lightboxCaption"></span>
+        <a id="lightboxSource" class="chip-link" href="#" target="_blank" rel="noopener noreferrer">Open Source</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=20261216f"></script>
 </body>
 </html>
