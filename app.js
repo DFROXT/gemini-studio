@@ -846,7 +846,7 @@ document.getElementById("fileInput").addEventListener("change", (e) => {
   e.target.value = "";
 });
 
-const dropZone = document.getElementById("dropZone");
+const dropZone = document.getElementById("composerBox");
 dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("drag-over"); });
 dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
 dropZone.addEventListener("drop", (e) => {
