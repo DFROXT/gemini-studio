@@ -553,7 +553,7 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
         agent_mode: agentMode,
         web_search: webSearchMode,
         image_mode: imageMode,
-        require_approval: document.getElementById("approveCheck").checked,
+        require_approval: Boolean(approveCheck && approveCheck.checked),
         regenerate_from_created_at: regenTs,
       }),
     });
@@ -1001,6 +1001,14 @@ document.getElementById("registerBtn").addEventListener("click", async () => {
     authErr.classList.remove("hidden");
   }
 });
+
+const approveCheck = document.getElementById("approveCheck");
+if (approveCheck) {
+  approveCheck.checked = localStorage.getItem("aa_manual_approve") === "1";
+  approveCheck.addEventListener("change", () => {
+    localStorage.setItem("aa_manual_approve", approveCheck.checked ? "1" : "0");
+  });
+}
 
 syncModeUI();
 if (!token) {
