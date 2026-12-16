@@ -81,6 +81,19 @@ async function api(path, opts = {}) {
   return res;
 }
 
+function b64EncodeUtf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  bytes.forEach((b) => (bin += String.fromCharCode(b)));
+  return btoa(bin);
+}
+
+function b64DecodeUtf8(b64) {
+  const bin = atob(b64);
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
 /* Resilient Markdown Renderer */
 function renderMarkdown(raw) {
   const text = String(raw || "");
@@ -93,9 +106,11 @@ function renderMarkdown(raw) {
     if (i + 2 < parts.length) {
       const lang = (parts[i + 1] || "text").toLowerCase();
       const code = parts[i + 2] || "";
-      const b64 = btoa(unescape(encodeURIComponent(code)));
-      const prevBtn = lang === "html" || lang === "svg"
-        ? `<button class="code-btn" type="button" data-preview="${b64}">Preview</button>`
+      const b64 = b64EncodeUtf8(code);
+      const low = code.trim().slice(0, 200).toLowerCase();
+      const isHtml = ["html", "htm", "html5", "svg"].includes(lang) || low.startsWith("<!doctype html") || low.startsWith("<html") || low.startsWith("<svg");
+      const prevBtn = isHtml
+        ? `<button class="code-btn" type="button" data-preview="${b64}" data-lang="${esc(lang)}">Preview</button>`
         : "";
       html += `
         <div class="code-card">
@@ -983,22 +998,27 @@ document.getElementById("voiceBtn").addEventListener("click", () => {
 
 /* Code Copy & Live HTML Preview inside chat */
 chatStream.addEventListener("click", async (e) => {
-  const copyB64 = e.target.dataset?.copy;
-  if (copyB64) {
-    await navigator.clipboard.writeText(decodeURIComponent(escape(atob(copyB64))));
-    e.target.textContent = "Copied";
-    setTimeout(() => (e.target.textContent = "Copy"), 1300);
+  const copyBtn = e.target.closest("[data-copy]");
+  if (copyBtn) {
+    await navigator.clipboard.writeText(b64DecodeUtf8(copyBtn.dataset.copy));
+    copyBtn.textContent = "Copied";
+    setTimeout(() => (copyBtn.textContent = "Copy"), 1300);
+    return;
   }
-  const prevB64 = e.target.dataset?.preview;
-  if (prevB64) {
-    const codeCard = e.target.closest(".code-card");
-    const existing = codeCard.parentNode.querySelector(".preview-shell");
-    if (existing) {
-      existing.remove();
+  const prevBtn = e.target.closest("[data-preview]");
+  if (prevBtn) {
+    const codeCard = prevBtn.closest(".code-card");
+    const nextEl = codeCard.nextElementSibling;
+    if (nextEl && nextEl.classList.contains("preview-shell")) {
+      nextEl.remove();
+      prevBtn.textContent = "Preview";
       return;
     }
-    const rawHtml = decodeURIComponent(escape(atob(prevB64)));
-    const hook = `<script>(function(){const send=(lvl,a)=>parent.postMessage({aa_console:true,lvl,msg:[].map.call(a,x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' ')},'*');const ol=console.log,oe=console.error;console.log=function(){send('log',arguments);ol.apply(console,arguments);};console.error=function(){send('err',arguments);oe.apply(console,arguments);};window.onerror=function(m){send('err',[m]);};})();<\/script>`;
+    let rawHtml = b64DecodeUtf8(prevBtn.dataset.preview);
+    if (rawHtml.trim().toLowerCase().startsWith("<svg")) {
+      rawHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d111a}</style></head><body>${rawHtml}</body></html>`;
+    }
+    const hook = '<script>(function(){const send=(lvl,a)=>parent.postMessage({aa_console:true,lvl,msg:[].map.call(a,x=>typeof x==="object"?JSON.stringify(x):String(x)).join(" ")},"*");const ol=console.log,oe=console.error;console.log=function(){send("log",arguments);ol.apply(console,arguments);};console.error=function(){send("err",arguments);oe.apply(console,arguments);};window.onerror=function(m){send("err",[m]);};})();</scr' + 'ipt>';
     const shell = document.createElement("div");
     shell.className = "preview-shell";
     shell.innerHTML = `
@@ -1007,16 +1027,23 @@ chatStream.addEventListener("click", async (e) => {
         <div class="code-btns">
           <button class="code-btn" type="button" data-vp="desktop">Desktop</button>
           <button class="code-btn" type="button" data-vp="mobile">Mobile</button>
+          <button class="code-btn" type="button" data-open-tab>Open Tab</button>
         </div>
       </div>
-      <div class="preview-frame-wrap"><iframe class="preview-iframe" sandbox="allow-scripts"></iframe></div>
+      <div class="preview-frame-wrap"><iframe class="preview-iframe" sandbox="allow-scripts allow-modals"></iframe></div>
       <div class="preview-console hidden"></div>
     `;
     const iframe = shell.querySelector("iframe");
-    iframe.srcdoc = rawHtml.includes("<head") ? rawHtml.replace("<head>", `<head>${hook}`) : `${hook}${rawHtml}`;
+    iframe.srcdoc = /<head[^>]*>/i.test(rawHtml)
+      ? rawHtml.replace(/<head[^>]*>/i, (m) => `${m}${hook}`)
+      : `${hook}${rawHtml}`;
     const conEl = shell.querySelector(".preview-console");
     shell.querySelectorAll("[data-vp]").forEach((b) => {
       b.addEventListener("click", () => shell.classList.toggle("mobile", b.dataset.vp === "mobile"));
+    });
+    shell.querySelector("[data-open-tab]").addEventListener("click", () => {
+      const blob = new Blob([rawHtml], { type: "text/html" });
+      window.open(URL.createObjectURL(blob), "_blank", "noopener");
     });
     window.addEventListener("message", (ev) => {
       if (ev.source === iframe.contentWindow && ev.data?.aa_console) {
@@ -1025,6 +1052,7 @@ chatStream.addEventListener("click", async (e) => {
       }
     });
     codeCard.after(shell);
+    prevBtn.textContent = "Close Preview";
   }
 });
 
