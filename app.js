@@ -223,6 +223,8 @@ const SVG = {
   globe: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
   ext: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
   download: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  shield: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>',
+  branch: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>',
 };
 
 function renderConvList() {
@@ -341,7 +343,7 @@ function createAssistantUI(showSkeleton = true) {
   const wrap = document.createElement("div");
   wrap.className = "msg-wrap";
   wrap.innerHTML = `
-    <div class="bubble-assistant">
+    <div class="bubble-assistant${showSkeleton ? " streaming" : ""}">
       <div class="assistant-head">
         <span class="ai-avatar">${SVG.spark}</span>
         <span>AUTO AGENT</span>
@@ -364,21 +366,23 @@ function createAssistantUI(showSkeleton = true) {
         </div>
       </div>
       <div class="thought-box hidden">
-        <button class="thought-btn" type="button"><span style="display:inline-flex;align-items:center;gap:6px">${SVG.spark} Reasoning</span>${SVG.chevron}</button>
+        <button class="thought-btn" type="button"><span class="thought-label" style="display:inline-flex;align-items:center;gap:6px">${SVG.spark} Reasoning</span>${SVG.chevron}</button>
         <div class="thought-content hidden"></div>
       </div>
       <div class="skeleton${showSkeleton ? "" : " hidden"}">
-        <div class="skel-line s1"></div>
-        <div class="skel-line s2"></div>
+        <span class="kimi-dots"><i></i><i></i><i></i></span>
       </div>
       <div class="web-images-strip hidden"></div>
       <div class="md-body"></div>
+      <div class="verify-card hidden"></div>
       <div class="artifacts-row hidden"></div>
       <div class="sources-wrap hidden"></div>
       <div class="msg-actions">
         <button class="msg-act" type="button" data-copy-msg>${SVG.copy}<span>Copy</span></button>
         <button class="msg-act" type="button" data-regen>${SVG.regen}<span>Regenerate</span></button>
         <button class="msg-act" type="button" data-cont>${SVG.cont}<span>Continue</span></button>
+        <button class="msg-act" type="button" data-verify>${SVG.shield}<span>Verify</span></button>
+        <button class="msg-act" type="button" data-fork>${SVG.branch}<span>Fork</span></button>
       </div>
     </div>
   `;
@@ -415,16 +419,21 @@ function createAssistantUI(showSkeleton = true) {
     pauseBtn: wrap.querySelector("[data-pause]"),
     resumeBtn: wrap.querySelector("[data-resume]"),
     cancelBtn: wrap.querySelector("[data-cancel]"),
+    bubble: wrap.querySelector(".bubble-assistant"),
     thoughtBox: wrap.querySelector(".thought-box"),
+    thoughtLabel: wrap.querySelector(".thought-label"),
     thoughtContent,
     skeleton: wrap.querySelector(".skeleton"),
     webImagesRow: wrap.querySelector(".web-images-strip"),
     mdBody: wrap.querySelector(".md-body"),
+    verifyCard: wrap.querySelector(".verify-card"),
     artifactsRow: wrap.querySelector(".artifacts-row"),
     sourcesRow: wrap.querySelector(".sources-wrap"),
     copyMsgBtn: wrap.querySelector("[data-copy-msg]"),
     regenBtn: wrap.querySelector("[data-regen]"),
     contBtn: wrap.querySelector("[data-cont]"),
+    verifyBtn: wrap.querySelector("[data-verify]"),
+    forkBtn: wrap.querySelector("[data-fork]"),
   };
 }
 
@@ -592,6 +601,43 @@ function wireMsgActions(ui, msgObj) {
     }
   });
   ui.contBtn.addEventListener("click", () => sendMessage("Continue from where you stopped."));
+  ui.verifyBtn.addEventListener("click", async () => {
+    ui.verifyBtn.disabled = true;
+    ui.verifyCard.classList.remove("hidden");
+    ui.verifyCard.innerHTML = `<div class="verify-head">${SVG.loader}<span>Verifying claims against live web sources...</span></div>`;
+    try {
+      const convData = activeConvId ? await api(`/api/conversations/${activeConvId}`) : { messages: [] };
+      const msgs = convData.messages || [];
+      const idx = msgs.findIndex((x) => x.id === msgObj.id);
+      const userPrompt = idx > 0 ? msgs[idx - 1].content : "";
+      const res = await api("/api/chat/verify", {
+        method: "POST",
+        body: JSON.stringify({ prompt: userPrompt, answer: msgObj.content || "" }),
+      });
+      const cls = `ver-${(res.verdict || "Supported").split(" ")[0]}`;
+      ui.verifyCard.innerHTML = `
+        <div class="verify-head"><span class="${cls}">${SVG.shield} Reality-Check: ${esc(res.verdict)}</span></div>
+        <div class="md-body">${renderMarkdown(res.summary || "")}</div>
+      `;
+      if (res.sources?.length) renderSources(ui.sourcesRow, res.sources);
+    } catch (err) {
+      ui.verifyCard.innerHTML = `<div class="verify-head ver-Needs">${SVG.x}<span>Verify failed: ${esc(err.message)}</span></div>`;
+    } finally {
+      ui.verifyBtn.disabled = false;
+    }
+  });
+  ui.forkBtn.addEventListener("click", async () => {
+    if (!activeConvId) return;
+    const res = await api(`/api/conversations/${activeConvId}/fork`, {
+      method: "POST",
+      body: JSON.stringify({ up_to_created_at: msgObj.created_at }),
+    });
+    if (res.conversation?.id) {
+      activeConvId = res.conversation.id;
+      await loadConversations();
+      await selectConversation(activeConvId);
+    }
+  });
 }
 
 /* File Attachments */
@@ -663,6 +709,7 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
   let currentSteps = [];
   let textAcc = "";
   let thoughtAcc = "";
+  let thoughtStart = null;
   let sourcesAcc = [];
   let webImagesAcc = [];
   let artifactsAcc = [];
@@ -767,6 +814,9 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
         } else if (ev === "thought") {
           ui.skeleton.classList.add("hidden");
           ui.thoughtBox.classList.remove("hidden");
+          if (!thoughtStart) thoughtStart = performance.now();
+          const elapsed = ((performance.now() - thoughtStart) / 1000).toFixed(1);
+          ui.thoughtLabel.innerHTML = `${SVG.spark} Thought for ${elapsed}s`;
           thoughtAcc += data.text || "";
           ui.thoughtContent.textContent = thoughtAcc;
         } else if (ev === "tool_call") {
@@ -843,23 +893,28 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
           ui.skeleton.classList.add("hidden");
           streamStatus.textContent = "Responding...";
           textAcc += data.text || "";
-          ui.mdBody.innerHTML = renderMarkdown(textAcc);
+          ui.mdBody.innerHTML = `${renderMarkdown(textAcc)}<span class="stream-cursor"></span>`;
           smartScroll();
         } else if (ev === "error") {
           ui.skeleton.classList.add("hidden");
+          ui.bubble.classList.remove("streaming");
           textAcc += `\n\n**Error:** ${data.message}`;
           ui.mdBody.innerHTML = renderMarkdown(textAcc);
         } else if (ev === "done" && data.message) {
+          ui.bubble.classList.remove("streaming");
+          ui.mdBody.innerHTML = renderMarkdown(textAcc || data.message.content || "");
           wireMsgActions(ui, data.message);
         }
       }
     }
   } catch (err) {
+    if (ui) ui.bubble.classList.remove("streaming");
     if (err.name !== "AbortError" && ui) {
       ui.skeleton.classList.add("hidden");
       ui.mdBody.innerHTML = renderMarkdown(`${textAcc}\n\n**Error:** ${err.message}`);
     }
   } finally {
+    if (ui) ui.bubble.classList.remove("streaming");
     activeAbort = null;
     sendBtn.classList.remove("hidden");
     stopBtn.classList.add("hidden");
@@ -937,16 +992,39 @@ chatStream.addEventListener("click", async (e) => {
   const prevB64 = e.target.dataset?.preview;
   if (prevB64) {
     const codeCard = e.target.closest(".code-card");
-    const existing = codeCard.parentNode.querySelector(".preview-iframe");
+    const existing = codeCard.parentNode.querySelector(".preview-shell");
     if (existing) {
       existing.remove();
       return;
     }
-    const iframe = document.createElement("iframe");
-    iframe.className = "preview-iframe";
-    iframe.sandbox = "allow-scripts";
-    iframe.srcdoc = decodeURIComponent(escape(atob(prevB64)));
-    codeCard.after(iframe);
+    const rawHtml = decodeURIComponent(escape(atob(prevB64)));
+    const hook = `<script>(function(){const send=(lvl,a)=>parent.postMessage({aa_console:true,lvl,msg:[].map.call(a,x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' ')},'*');const ol=console.log,oe=console.error;console.log=function(){send('log',arguments);ol.apply(console,arguments);};console.error=function(){send('err',arguments);oe.apply(console,arguments);};window.onerror=function(m){send('err',[m]);};})();<\/script>`;
+    const shell = document.createElement("div");
+    shell.className = "preview-shell";
+    shell.innerHTML = `
+      <div class="preview-bar">
+        <span>Interactive App Sandbox</span>
+        <div class="code-btns">
+          <button class="code-btn" type="button" data-vp="desktop">Desktop</button>
+          <button class="code-btn" type="button" data-vp="mobile">Mobile</button>
+        </div>
+      </div>
+      <div class="preview-frame-wrap"><iframe class="preview-iframe" sandbox="allow-scripts"></iframe></div>
+      <div class="preview-console hidden"></div>
+    `;
+    const iframe = shell.querySelector("iframe");
+    iframe.srcdoc = rawHtml.includes("<head") ? rawHtml.replace("<head>", `<head>${hook}`) : `${hook}${rawHtml}`;
+    const conEl = shell.querySelector(".preview-console");
+    shell.querySelectorAll("[data-vp]").forEach((b) => {
+      b.addEventListener("click", () => shell.classList.toggle("mobile", b.dataset.vp === "mobile"));
+    });
+    window.addEventListener("message", (ev) => {
+      if (ev.source === iframe.contentWindow && ev.data?.aa_console) {
+        conEl.classList.remove("hidden");
+        conEl.textContent += `[${ev.data.lvl}] ${ev.data.msg}\n`;
+      }
+    });
+    codeCard.after(shell);
   }
 });
 
@@ -1019,6 +1097,42 @@ document.querySelectorAll("[data-close-info]").forEach((el) => {
 });
 document.querySelectorAll("[data-close-lightbox]").forEach((el) => {
   el.addEventListener("click", () => document.getElementById("lightboxModal").classList.add("hidden"));
+});
+
+document.getElementById("vpsHudBtn").addEventListener("click", async () => {
+  infoModalTitle.textContent = "Live VPS Sandbox & Telemetry";
+  infoModalBody.innerHTML = `<div class="kimi-dots"><i></i><i></i><i></i></div>`;
+  infoModal.classList.remove("hidden");
+  const d = await api(`/api/system/telemetry?conversation_id=${encodeURIComponent(activeConvId || "")}`);
+  const upH = Math.floor((d.uptime_sec || 0) / 3600);
+  const upM = Math.floor(((d.uptime_sec || 0) % 3600) / 60);
+  document.getElementById("vpsHudLabel").textContent = `${d.hostname} · ${d.mem_used_mb}MB`;
+  infoModalBody.innerHTML = `
+    <div class="telemetry-grid">
+      <div class="tele-card"><small>Host &amp; OS</small><strong>${esc(d.hostname)}</strong></div>
+      <div class="tele-card"><small>CPU (${d.cpu_cores} cores)</small><strong>Load ${d.load_1m}</strong></div>
+      <div class="tele-card"><small>Memory</small><strong>${d.mem_used_mb} / ${d.mem_total_mb} MB</strong></div>
+      <div class="tele-card"><small>Disk Free</small><strong>${d.disk_free_gb} / ${d.disk_total_gb} GB</strong></div>
+      <div class="tele-card"><small>Uptime</small><strong>${upH}h ${upM}m</strong></div>
+      <div class="tele-card"><small>Sandbox Files</small><strong>${(d.sandbox_files || []).length} files</strong></div>
+    </div>
+    <form id="directCmdForm" class="row-actions">
+      <input id="directCmdInput" style="flex:1" placeholder="Run instant VPS sandbox command (e.g. ls -la, python3 -V, free -h)..." required />
+      <button class="btn-primary" style="flex:0 0 auto;padding:9px 16px" type="submit">Run</button>
+    </form>
+    <div id="directCmdOut" class="term-out">${(d.sandbox_files || []).map((f) => `${f.path} (${f.size}B)`).join("\n") || "Sandbox ready. Run any command above."}</div>
+  `;
+  document.getElementById("directCmdForm").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const cmd = document.getElementById("directCmdInput").value.trim();
+    const outEl = document.getElementById("directCmdOut");
+    outEl.textContent = `$ ${cmd}\nRunning...`;
+    const r = await api("/api/sandbox/exec", {
+      method: "POST",
+      body: JSON.stringify({ conversation_id: activeConvId, command: cmd }),
+    });
+    outEl.textContent = `$ ${cmd}\n${r.output || "(no output)"}\n[exit=${r.exit_code} in ${r.duration_sec}s]`;
+  };
 });
 
 document.getElementById("openMemoryBtn").addEventListener("click", async () => {
