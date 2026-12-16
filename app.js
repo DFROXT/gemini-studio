@@ -64,6 +64,11 @@ async function api(path, opts = {}) {
     },
   });
   if (res.status === 401) {
+    localStorage.removeItem("aa_token");
+    sessionStorage.removeItem("aa_token");
+    token = "";
+    authErr.textContent = "Please sign in first (admin / password or access token).";
+    authErr.classList.remove("hidden");
     authModal.classList.remove("hidden");
     throw new Error("Authentication required");
   }
@@ -506,6 +511,12 @@ async function uploadFiles(fileList) {
 /* Streaming Chat & Agent Execution */
 async function sendMessage(promptText, isRegen = false, regenTs = null) {
   if (!promptText.trim() || activeAbort) return;
+  if (!token) {
+    authErr.textContent = "Please sign in first to use AUTO AGENT.";
+    authErr.classList.remove("hidden");
+    authModal.classList.remove("hidden");
+    return;
+  }
   if (!activeConvId) await createNewChat();
   if (isRegen && regenTs) {
     await selectConversation(activeConvId);
@@ -546,6 +557,19 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
         regenerate_from_created_at: regenTs,
       }),
     });
+    if (res.status === 401) {
+      localStorage.removeItem("aa_token");
+      sessionStorage.removeItem("aa_token");
+      token = "";
+      authErr.textContent = "Session expired or missing. Please sign in again.";
+      authErr.classList.remove("hidden");
+      authModal.classList.remove("hidden");
+      throw new Error("Authentication required");
+    }
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      throw new Error(errBody || `HTTP ${res.status}`);
+    }
 
     const reader = res.body.getReader();
     const dec = new TextDecoder();
@@ -917,7 +941,9 @@ if (authBackendInput) authBackendInput.value = apiBase;
 
 function applyBackendInput() {
   if (!authBackendInput) return;
-  const val = authBackendInput.value.trim().replace(/\/+$/, "");
+  let val = authBackendInput.value.trim().replace(/\/+$/, "");
+  if (val && !/^https?:\/\//i.test(val)) val = `https://${val}`;
+  authBackendInput.value = val;
   apiBase = val;
   if (val) localStorage.setItem("aa_api_base", val);
   else localStorage.removeItem("aa_api_base");
