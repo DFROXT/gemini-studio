@@ -347,17 +347,17 @@ function createAssistantUI(showSkeleton = true) {
         <span>AUTO AGENT</span>
       </div>
       <div class="agent-panel hidden">
-        <div class="agent-panel-head">
-          <span style="display:inline-flex;align-items:center;gap:6px">${SVG.zap} AGENT EXECUTION</span>
+        <div class="agent-panel-head" data-agent-head>
+          <span class="agent-summary" data-agent-summary>${SVG.zap} <span>Execution</span></span>
           <div class="agent-controls">
             <button class="ag-btn hidden" data-pause type="button">Pause</button>
             <button class="ag-btn hidden" data-resume type="button">Resume</button>
             <button class="ag-btn warn hidden" data-cancel type="button">Stop</button>
-            <button class="ag-btn" data-toggle-agent type="button">Hide</button>
+            <button class="ag-btn" data-toggle-agent type="button">Details</button>
           </div>
         </div>
         <div class="progress-track"><div class="progress-fill"></div></div>
-        <div class="agent-body">
+        <div class="agent-body hidden">
           <div class="agent-steps"></div>
           <div class="agent-tools"></div>
           <div class="logs-box hidden"></div>
@@ -388,9 +388,16 @@ function createAssistantUI(showSkeleton = true) {
 
   const agentPanel = wrap.querySelector(".agent-panel");
   const agentBody = wrap.querySelector(".agent-body");
-  wrap.querySelector("[data-toggle-agent]").addEventListener("click", (e) => {
-    const h = agentBody.classList.toggle("hidden");
-    e.target.textContent = h ? "Expand" : "Hide";
+  const toggleBtn = wrap.querySelector("[data-toggle-agent]");
+  const toggleAgentBody = (forceOpen = null) => {
+    const isHidden = forceOpen === true ? false : forceOpen === false ? true : agentBody.classList.toggle("hidden");
+    if (forceOpen === true) agentBody.classList.remove("hidden");
+    else if (forceOpen === false) agentBody.classList.add("hidden");
+    toggleBtn.textContent = isHidden ? "Details" : "Hide";
+  };
+  wrap.querySelector("[data-agent-head]").addEventListener("click", (e) => {
+    if (e.target.closest("[data-pause], [data-resume], [data-cancel]")) return;
+    toggleAgentBody();
   });
 
   chatStream.appendChild(wrap);
@@ -398,6 +405,9 @@ function createAssistantUI(showSkeleton = true) {
   return {
     wrap,
     agentPanel,
+    agentBody,
+    agentSummary: wrap.querySelector("[data-agent-summary]"),
+    toggleAgentBody,
     progressFill: wrap.querySelector(".progress-fill"),
     agentSteps: wrap.querySelector(".agent-steps"),
     agentTools: wrap.querySelector(".agent-tools"),
@@ -420,6 +430,9 @@ function createAssistantUI(showSkeleton = true) {
 
 function renderTaskSnapshot(ui, task) {
   ui.agentPanel.classList.remove("hidden");
+  const nTools = (task.tools || []).length;
+  const st = task.status === "completed" ? "Completed" : esc(task.status || "Done");
+  ui.agentSummary.innerHTML = `${task.status === "failed" ? SVG.x : SVG.check} <span>${st}${nTools ? ` (${nTools} action${nTools > 1 ? "s" : ""})` : ""}</span>`;
   renderSteps(ui, task.steps || []);
   (task.tools || []).forEach((t) => {
     const box = document.createElement("div");
@@ -689,24 +702,28 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
           currentTaskId = data.id;
           currentSteps = data.steps || [];
           ui.agentPanel.classList.remove("hidden");
+          ui.agentSummary.innerHTML = `${SVG.loader} <span>Running agent workflow...</span>`;
           ui.pauseBtn.classList.remove("hidden");
           ui.cancelBtn.classList.remove("hidden");
           ui.logsBox.classList.remove("hidden");
           renderSteps(ui, currentSteps);
 
-          ui.pauseBtn.onclick = async () => {
+          ui.pauseBtn.onclick = async (e) => {
+            e.stopPropagation();
             await api(`/api/tasks/${currentTaskId}/pause`, { method: "POST" });
             ui.pauseBtn.classList.add("hidden");
             ui.resumeBtn.classList.remove("hidden");
             streamStatus.textContent = "Paused";
           };
-          ui.resumeBtn.onclick = async () => {
+          ui.resumeBtn.onclick = async (e) => {
+            e.stopPropagation();
             await api(`/api/tasks/${currentTaskId}/resume`, { method: "POST" });
             ui.resumeBtn.classList.add("hidden");
             ui.pauseBtn.classList.remove("hidden");
             streamStatus.textContent = "Resumed";
           };
-          ui.cancelBtn.onclick = async () => {
+          ui.cancelBtn.onclick = async (e) => {
+            e.stopPropagation();
             await api(`/api/tasks/${currentTaskId}/cancel`, { method: "POST" });
             streamStatus.textContent = "Stopping...";
           };
@@ -728,7 +745,9 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
         } else if (ev === "tool_call") {
           ui.skeleton.classList.add("hidden");
           ui.agentPanel.classList.remove("hidden");
+          ui.agentSummary.innerHTML = `${SVG.loader} <span>Running ${esc(data.name)}...</span>`;
           streamStatus.textContent = `Running ${data.name}...`;
+          if (data.status === "awaiting_approval") ui.toggleAgentBody(true);
           const box = document.createElement("div");
           box.className = "tool-box";
           box.innerHTML = `
@@ -736,12 +755,14 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
               <strong style="display:inline-flex;align-items:center;gap:6px">${SVG.zap} ${esc(data.name)}</strong>
               <span class="st-${data.status}">${esc(data.status)}</span>
             </div>
-            <div class="tool-args">${esc(JSON.stringify(data.args))}</div>
+            <div class="tool-args hidden">${esc(JSON.stringify(data.args))}</div>
             <div class="approval-row${data.status === "awaiting_approval" ? "" : " hidden"}">
               <button class="btn-approve" type="button">Approve &amp; Run</button>
               <button class="btn-reject" type="button">Reject</button>
             </div>
           `;
+          const argsEl = box.querySelector(".tool-args");
+          box.querySelector(".tool-head").addEventListener("click", () => argsEl.classList.toggle("hidden"));
           const statusEl = box.querySelector(".tool-head span");
           const appRow = box.querySelector(".approval-row");
           box.querySelector(".btn-approve").onclick = async () => {
@@ -753,7 +774,7 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
             await api(`/api/tasks/${currentTaskId}/approve`, { method: "POST", body: JSON.stringify({ approval_id: data.id, approved: false }) });
           };
           ui.agentTools.appendChild(box);
-          toolCards.set(data.id, { box, statusEl, appRow });
+          toolCards.set(data.id, { box, statusEl, appRow, name: data.name });
           smartScroll();
         } else if (ev === "tool_output") {
           ui.logsBox.textContent += data.chunk || "";
@@ -771,10 +792,14 @@ async function sendMessage(promptText, isRegen = false, regenTs = null) {
             tc.statusEl.textContent = data.status;
             tc.appRow.classList.add("hidden");
           }
+          const n = toolCards.size;
+          ui.agentSummary.innerHTML = `${data.status === "error" ? SVG.x : SVG.check} <span>${esc(data.name)} (${esc(data.status)}) · ${n} action${n > 1 ? "s" : ""}</span>`;
         } else if (ev === "task_status") {
           ui.pauseBtn.classList.add("hidden");
           ui.resumeBtn.classList.add("hidden");
           ui.cancelBtn.classList.add("hidden");
+          const n = toolCards.size;
+          ui.agentSummary.innerHTML = `${data.status === "failed" || data.status === "cancelled" ? SVG.x : SVG.check} <span>${data.status === "completed" ? "Completed" : esc(data.status)}${n ? ` · ${n} action${n > 1 ? "s" : ""}` : ""}</span>`;
         } else if (ev === "artifact") {
           artifactsAcc.push(data);
           renderArtifacts(ui.artifactsRow, artifactsAcc);
