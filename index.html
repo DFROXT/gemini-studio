@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AUTO AGENT — Unified AI Chat &amp; Autonomous Workspace</title>
-  <link rel="stylesheet" href="styles.css?v=20261216b" />
+  <link rel="stylesheet" href="styles.css?v=20261216c" />
 </head>
 <body>
   <div class="app-shell">
@@ -26,9 +26,9 @@
 
       <div class="sidebar-foot">
         <button id="openMemoryBtn" class="foot-btn" type="button">Memory</button>
-        <button id="openUsageBtn" class="foot-btn" type="button">Usage</button>
-        <button id="openSetupBtn" class="foot-btn" type="button">Setup Info</button>
-        <button id="logoutBtn" class="foot-btn danger" type="button">API Key</button>
+        <button id="openProvidersBtn" class="foot-btn" type="button">Providers</button>
+        <button id="openUsageBtn" class="foot-btn" type="button">Usage &amp; Audit</button>
+        <button id="logoutBtn" class="foot-btn danger" type="button">Sign Out</button>
       </div>
     </aside>
     <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
@@ -50,11 +50,11 @@
         <div id="emptyWelcome" class="welcome">
           <div class="welcome-orb"></div>
           <h1>AUTO AGENT</h1>
-          <p>One unified conversation for normal chat, autonomous multi-step agent execution, live web search, file analysis, browser JS/HTML sandbox, charts, and image generation.</p>
+          <p>One unified conversation for chat, autonomous multi-step agent execution, live web research, file analysis, sandboxed coding, and image generation.</p>
           <div class="welcome-hints">
-            <button class="hint-chip" data-agent="1" data-search="1" data-prompt="Research the top 3 free static hosting platforms and compare them in a clean Markdown table with sources.">Research &amp; Compare</button>
-            <button class="hint-chip" data-agent="1" data-prompt="Compute monthly savings growth for 6 months (10000/mo at 8% annual) using run_js and generate an SVG bar chart with generate_chart_svg.">Analyze &amp; Chart</button>
-            <button class="hint-chip" data-agent="1" data-prompt="Write index.html and styles.css in the browser sandbox for a modern dark pricing card and preview it.">Build &amp; Preview UI</button>
+            <button class="hint-chip" data-agent="1" data-prompt="Research the top 3 static hosting platforms (GitHub Pages, Cloudflare Pages, Netlify) and compare them in a Markdown table with citations.">Research &amp; Compare</button>
+            <button class="hint-chip" data-agent="1" data-prompt="Write a Python script in the sandbox to calculate monthly compound savings for 12 months, run it, and generate an SVG bar chart.">Code &amp; Chart</button>
+            <button class="hint-chip" data-agent="0" data-search="1" data-prompt="Summarize the latest developments in open-weight AI models with sources.">Quick Web Search</button>
           </div>
         </div>
       </main>
@@ -69,19 +69,19 @@
           <textarea
             id="promptInput"
             rows="1"
-            placeholder="Message AUTO AGENT... (drop CSV/JSON/TXT/Code/Images, or enable Agent Mode below)"
+            placeholder="Message AUTO AGENT... (drop files here, or enable Agent Mode below)"
           ></textarea>
 
           <div class="composer-bar">
             <div class="composer-tools">
               <input id="fileInput" type="file" multiple class="hidden" />
-              <button id="attachBtn" class="tool-icon" type="button" title="Attach files (CSV, JSON, TXT, Code, Images)">
+              <button id="attachBtn" class="tool-icon" type="button" title="Attach files (PDF, DOCX, CSV, XLSX, Code, Images)">
                 &#128206;
               </button>
               <button id="agentToggleBtn" class="tool-icon" type="button" title="Toggle Autonomous Agent Mode">
                 &#9889; <span>Agent</span>
               </button>
-              <button id="searchToggleBtn" class="tool-icon" type="button" title="Toggle Web Search Grounding">
+              <button id="searchToggleBtn" class="tool-icon" type="button" title="Toggle Web Search">
                 &#127760; <span>Search</span>
               </button>
               <button id="imageToggleBtn" class="tool-icon" type="button" title="Generate Image">
@@ -95,7 +95,7 @@
                 <div id="moreToolsMenu" class="more-menu hidden">
                   <label class="menu-check">
                     <input id="approveCheck" type="checkbox" checked />
-                    <span>Require approval for code/file writes</span>
+                    <span>Require approval for commands/writes</span>
                   </label>
                   <button id="projectCtxBtn" class="menu-item" type="button">Edit Project Context</button>
                   <button id="continueBtn" class="menu-item" type="button">Continue Last Response</button>
@@ -115,34 +115,37 @@
     </div>
   </div>
 
-  <!-- Gemini API Key Modal -->
+  <!-- Auth Modal -->
   <div id="authModal" class="modal hidden">
     <div class="modal-card">
       <div class="welcome-orb sm"></div>
-      <h2>Connect AUTO AGENT</h2>
-      <p>Browser Edition — enter your Gemini API Key (stored strictly in <code>sessionStorage</code>, never uploaded to GitHub).</p>
+      <h2>Sign In to AUTO AGENT</h2>
+      <p>Connect to your VPS sandbox backend and sign in with your access token or account.</p>
       <form id="authForm" class="stack">
-        <input id="authPassInput" type="password" placeholder="Paste Gemini API Key..." required />
+        <input id="authBackendInput" type="url" placeholder="VPS Backend URL (blank = current host)" />
+        <input id="authUserInput" type="text" value="admin" placeholder="Username" />
+        <input id="authPassInput" type="password" placeholder="Access Token or Password" required />
         <p id="authErr" class="err-txt hidden"></p>
         <div class="row-actions">
-          <button class="btn-primary" type="submit">Connect &rarr;</button>
+          <button class="btn-primary" type="submit">Sign In</button>
+          <button id="registerBtn" class="btn-secondary" type="button">Register</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- Info / Memory / Usage Modal -->
+  <!-- Settings / Memory / Usage Modal -->
   <div id="infoModal" class="modal hidden">
     <div class="modal-backdrop" data-close-info></div>
     <div class="modal-card wide">
       <div class="modal-head">
-        <h3 id="infoModalTitle">Info</h3>
+        <h3 id="infoModalTitle">Settings</h3>
         <button class="btn-icon" type="button" data-close-info>&times;</button>
       </div>
       <div id="infoModalBody" class="modal-body"></div>
     </div>
   </div>
 
-  <script src="app.js?v=20261216b"></script>
+  <script src="app.js?v=20261216c"></script>
 </body>
 </html>

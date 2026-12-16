@@ -1,12 +1,16 @@
-const CHAT_MODEL = "gemini-3.5-flash-lite";
-const IMAGE_MODEL = "gemini-2.5-flash-image";
+const DEFAULT_TUNNEL_URL = "https://placing-hurricane-chief-temporary.trycloudflare.com";
+const qsBackend = new URLSearchParams(window.location.search).get("backend");
+if (qsBackend !== null) localStorage.setItem("aa_api_base", qsBackend.trim().replace(/\/+$/, ""));
+let apiBase = (
+  localStorage.getItem("aa_api_base") ||
+  (window.location.hostname.endsWith("github.io") ? DEFAULT_TUNNEL_URL : "")
+).replace(/\/+$/, "");
+function apiUrl(path) {
+  return path.startsWith("http") ? path : `${apiBase}${path}`;
+}
 
-let apiKey = sessionStorage.getItem("aa_web_api_key") || "";
-let conversations = JSON.parse(localStorage.getItem("aa_web_convs_v1") || "[]");
-let memories = JSON.parse(localStorage.getItem("aa_web_mems_v1") || "[]");
-let usageStats = JSON.parse(localStorage.getItem("aa_web_usage_v1") || '{"requests":0,"promptTokens":0,"completionTokens":0}');
-let vfs = JSON.parse(localStorage.getItem("aa_web_vfs_v1") || "{}");
-
+let token = localStorage.getItem("aa_token") || sessionStorage.getItem("aa_token") || "";
+let conversations = [];
 let activeConvId = null;
 let showArchived = false;
 let agentMode = false;
@@ -14,10 +18,7 @@ let webSearchMode = false;
 let imageMode = false;
 let pendingAttachments = [];
 let activeAbort = null;
-let paused = false;
-let cancelled = false;
 let userScrolledUp = false;
-const approvalWaiters = new Map();
 
 const sidebar = document.getElementById("sidebar");
 const sidebarBackdrop = document.getElementById("sidebarBackdrop");
@@ -27,6 +28,7 @@ const activeConvTitle = document.getElementById("activeConvTitle");
 const chatStream = document.getElementById("chatStream");
 const emptyWelcome = document.getElementById("emptyWelcome");
 const jumpBottomBtn = document.getElementById("jumpBottomBtn");
+
 const promptInput = document.getElementById("promptInput");
 const attachmentBar = document.getElementById("attachmentBar");
 const agentToggleBtn = document.getElementById("agentToggleBtn");
@@ -36,78 +38,13 @@ const modeIndicator = document.getElementById("modeIndicator");
 const sendBtn = document.getElementById("sendBtn");
 const stopBtn = document.getElementById("stopBtn");
 const streamStatus = document.getElementById("streamStatus");
+
 const authModal = document.getElementById("authModal");
 const authForm = document.getElementById("authForm");
 const authErr = document.getElementById("authErr");
 const infoModal = document.getElementById("infoModal");
 const infoModalTitle = document.getElementById("infoModalTitle");
 const infoModalBody = document.getElementById("infoModalBody");
-
-const AGENT_TOOLS = [
-  {
-    name: "run_js",
-    description: "Execute JavaScript in an isolated browser Web Worker sandbox for math, data parsing, and logic.",
-    parameters: {
-      type: "OBJECT",
-      properties: { code: { type: "STRING", description: "JavaScript statements returning a result." } },
-      required: ["code"],
-    },
-  },
-  {
-    name: "analyze_csv",
-    description: "Analyze an attached CSV file by attachment id and compute row count and numeric stats.",
-    parameters: {
-      type: "OBJECT",
-      properties: { attachment_id: { type: "STRING", description: "Attachment id" } },
-      required: ["attachment_id"],
-    },
-  },
-  {
-    name: "generate_chart_svg",
-    description: "Create an SVG bar chart from category labels and numeric values.",
-    parameters: {
-      type: "OBJECT",
-      properties: {
-        title: { type: "STRING" },
-        labels: { type: "ARRAY", items: { type: "STRING" } },
-        values: { type: "ARRAY", items: { type: "NUMBER" } },
-      },
-      required: ["title", "labels", "values"],
-    },
-  },
-  {
-    name: "write_sandbox_file",
-    description: "Create or update a file inside the browser virtual workspace (e.g. index.html, styles.css, app.js).",
-    parameters: {
-      type: "OBJECT",
-      properties: { path: { type: "STRING" }, content: { type: "STRING" } },
-      required: ["path", "content"],
-    },
-  },
-  {
-    name: "read_sandbox_file",
-    description: "Read a file inside the browser virtual workspace.",
-    parameters: {
-      type: "OBJECT",
-      properties: { path: { type: "STRING" } },
-      required: ["path"],
-    },
-  },
-  {
-    name: "list_sandbox_files",
-    description: "List all files in the browser virtual workspace.",
-    parameters: { type: "OBJECT", properties: {} },
-  },
-  {
-    name: "save_memory",
-    description: "Save a user preference or project fact to persistent memory.",
-    parameters: {
-      type: "OBJECT",
-      properties: { key: { type: "STRING" }, value: { type: "STRING" } },
-      required: ["key", "value"],
-    },
-  },
-];
 
 function esc(s) {
   return String(s || "")
@@ -117,28 +54,29 @@ function esc(s) {
     .replace(/"/g, "&quot;");
 }
 
-function saveAll() {
-  localStorage.setItem("aa_web_convs_v1", JSON.stringify(conversations));
-  localStorage.setItem("aa_web_mems_v1", JSON.stringify(memories));
-  localStorage.setItem("aa_web_usage_v1", JSON.stringify(usageStats));
-  localStorage.setItem("aa_web_vfs_v1", JSON.stringify(vfs));
+async function api(path, opts = {}) {
+  const res = await fetch(apiUrl(path), {
+    ...opts,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      ...(opts.headers || {}),
+    },
+  });
+  if (res.status === 401) {
+    authModal.classList.remove("hidden");
+    throw new Error("Authentication required");
+  }
+  const ct = res.headers.get("Content-Type") || "";
+  if (ct.includes("application/json")) {
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+  return res;
 }
 
-function syncModeUI() {
-  agentToggleBtn.classList.toggle("active", agentMode);
-  searchToggleBtn.classList.toggle("active", webSearchMode);
-  imageToggleBtn.classList.toggle("active", imageMode);
-  modeIndicator.classList.toggle("agent-on", agentMode);
-  if (agentMode) modeIndicator.textContent = "Agent Mode Active";
-  else if (imageMode) modeIndicator.textContent = "Image Generation";
-  else if (webSearchMode) modeIndicator.textContent = "Web Search";
-  else modeIndicator.textContent = "Standard Chat";
-}
-
-agentToggleBtn.addEventListener("click", () => { agentMode = !agentMode; syncModeUI(); });
-searchToggleBtn.addEventListener("click", () => { webSearchMode = !webSearchMode; syncModeUI(); });
-imageToggleBtn.addEventListener("click", () => { imageMode = !imageMode; syncModeUI(); });
-
+/* Resilient Markdown Renderer */
 function renderMarkdown(raw) {
   const text = String(raw || "");
   const fences = (text.match(/```/g) || []).length;
@@ -177,6 +115,7 @@ function renderProse(txt) {
     .split(/\n{2,}/)
     .map((blk) => {
       let s = esc(blk.trim());
+      // Tables
       if (s.includes("|") && /\n\|?[-:|\s]+\|/.test(s)) {
         const rows = s.split("\n").map((r) => r.trim()).filter(Boolean);
         if (rows.length >= 2) {
@@ -186,6 +125,11 @@ function renderProse(txt) {
           return `<table><thead><tr>${hdr}</tr></thead><tbody>${body}</tbody></table>`;
         }
       }
+      // Inline image markdown ![alt](url)
+      s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, u) => {
+        const src = u.startsWith("/api/") ? apiUrl(`${u}?token=${encodeURIComponent(token)}`) : u;
+        return `<img src="${esc(src)}" alt="${esc(alt)}" />`;
+      });
       s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a class="chip-link" href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
       s = s.replace(/^### (.+)$/gm, "<h3>$1</h3>");
       s = s.replace(/^## (.+)$/gm, "<h2>$1</h2>");
@@ -218,119 +162,149 @@ jumpBottomBtn.addEventListener("click", () => {
   jumpBottomBtn.classList.add("hidden");
 });
 
-function getConv() {
-  return conversations.find((c) => c.id === activeConvId);
+/* Mode & Composer Controls */
+function syncModeUI() {
+  agentToggleBtn.classList.toggle("active", agentMode);
+  searchToggleBtn.classList.toggle("active", webSearchMode);
+  imageToggleBtn.classList.toggle("active", imageMode);
+  modeIndicator.classList.toggle("agent-on", agentMode);
+  if (agentMode) modeIndicator.textContent = "Agent Mode Active";
+  else if (imageMode) modeIndicator.textContent = "Image Generation";
+  else if (webSearchMode) modeIndicator.textContent = "Web Search";
+  else modeIndicator.textContent = "Standard Chat";
 }
 
-function createNewChat() {
-  const c = {
-    id: `conv_${Date.now()}`,
-    title: "New Conversation",
-    pinned: 0,
-    archived: 0,
-    projectContext: "",
-    messages: [],
-    updatedAt: Date.now(),
-  };
-  conversations.unshift(c);
-  activeConvId = c.id;
-  saveAll();
+agentToggleBtn.addEventListener("click", () => {
+  agentMode = !agentMode;
+  syncModeUI();
+});
+searchToggleBtn.addEventListener("click", () => {
+  webSearchMode = !webSearchMode;
+  syncModeUI();
+});
+imageToggleBtn.addEventListener("click", () => {
+  imageMode = !imageMode;
+  syncModeUI();
+});
+
+/* Conversations */
+async function loadConversations() {
+  const q = convSearchInput.value.trim();
+  const data = await api(`/api/conversations?q=${encodeURIComponent(q)}&archived=${showArchived ? "1" : "0"}`);
+  conversations = data.conversations || [];
   renderConvList();
-  renderMessages();
+  if (!activeConvId && conversations.length) {
+    await selectConversation(conversations[0].id);
+  } else if (!conversations.length && !showArchived) {
+    await createNewChat();
+  }
 }
 
 function renderConvList() {
-  const q = convSearchInput.value.trim().toLowerCase();
-  const sorted = [...conversations]
-    .filter((c) => Boolean(c.archived) === showArchived)
-    .filter((c) => !q || c.title.toLowerCase().includes(q))
-    .sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
-
   convList.innerHTML = "";
-  sorted.forEach((c) => {
+  conversations.forEach((c) => {
     const el = document.createElement("div");
     el.className = `conv-item${c.id === activeConvId ? " active" : ""}`;
     el.innerHTML = `
       <span class="conv-name">${c.pinned ? "&#128204; " : ""}${esc(c.title)}</span>
       <div class="conv-actions">
-        <button class="conv-act" data-act="pin">${c.pinned ? "Unpin" : "Pin"}</button>
-        <button class="conv-act" data-act="rename">Ed</button>
-        <button class="conv-act" data-act="archive">${c.archived ? "Un" : "Ar"}</button>
-        <button class="conv-act" data-act="del">&times;</button>
+        <button class="conv-act" data-act="pin" title="Pin">${c.pinned ? "Unpin" : "Pin"}</button>
+        <button class="conv-act" data-act="rename" title="Rename">Ed</button>
+        <button class="conv-act" data-act="archive" title="Archive">${c.archived ? "Un" : "Ar"}</button>
+        <button class="conv-act" data-act="del" title="Delete">&times;</button>
       </div>
     `;
-    el.addEventListener("click", (e) => {
+    el.addEventListener("click", async (e) => {
       const act = e.target.dataset?.act;
       if (!act) {
-        activeConvId = c.id;
-        renderConvList();
-        renderMessages();
+        await selectConversation(c.id);
         closeMobileSidebar();
         return;
       }
       e.stopPropagation();
-      if (act === "pin") c.pinned = c.pinned ? 0 : 1;
-      else if (act === "archive") { c.archived = c.archived ? 0 : 1; if (activeConvId === c.id) activeConvId = null; }
-      else if (act === "rename") {
+      if (act === "pin") {
+        await api(`/api/conversations/${c.id}`, { method: "PATCH", body: JSON.stringify({ pinned: c.pinned ? 0 : 1 }) });
+      } else if (act === "archive") {
+        await api(`/api/conversations/${c.id}`, { method: "PATCH", body: JSON.stringify({ archived: c.archived ? 0 : 1 }) });
+        if (activeConvId === c.id) activeConvId = null;
+      } else if (act === "rename") {
         const next = window.prompt("Rename conversation:", c.title);
-        if (next && next.trim()) c.title = next.trim();
+        if (next && next.trim()) {
+          await api(`/api/conversations/${c.id}`, { method: "PATCH", body: JSON.stringify({ title: next.trim() }) });
+        }
       } else if (act === "del") {
-        conversations = conversations.filter((x) => x.id !== c.id);
-        if (activeConvId === c.id) activeConvId = conversations[0]?.id || null;
+        await api(`/api/conversations/${c.id}`, { method: "DELETE" });
+        if (activeConvId === c.id) activeConvId = null;
       }
-      if (!conversations.length && !showArchived) createNewChat();
-      else { saveAll(); renderConvList(); renderMessages(); }
+      await loadConversations();
     });
     convList.appendChild(el);
   });
 }
 
-function renderMessages() {
-  const c = getConv();
-  activeConvTitle.textContent = c ? c.title : "New Conversation";
+async function createNewChat() {
+  const data = await api("/api/conversations", { method: "POST", body: JSON.stringify({ title: "New Conversation" }) });
+  activeConvId = data.conversation.id;
+  await loadConversations();
+  await selectConversation(activeConvId);
+}
+
+async function selectConversation(cid) {
+  activeConvId = cid;
+  renderConvList();
+  const data = await api(`/api/conversations/${cid}`);
+  activeConvTitle.textContent = data.conversation.title;
   chatStream.innerHTML = "";
-  if (!c || !c.messages.length) {
+  const msgs = data.messages || [];
+  if (!msgs.length) {
     chatStream.appendChild(emptyWelcome);
     emptyWelcome.classList.remove("hidden");
     return;
   }
-  c.messages.forEach((m) => {
-    if (m.role === "user") appendUserMsg(m);
-    else {
-      const ui = createAssistantUI(false);
-      if (m.steps) {
-        ui.agentPanel.classList.remove("hidden");
-        renderSteps(ui, m.steps);
-      }
-      if (m.thought) {
-        ui.thoughtBox.classList.remove("hidden");
-        ui.thoughtContent.textContent = m.thought;
-      }
-      ui.mdBody.innerHTML = renderMarkdown(m.content);
-      if (m.images?.length) renderInlineImages(ui.mdBody, m.images);
-      if (m.sources?.length) renderSources(ui.sourcesRow, m.sources);
-      if (m.artifacts?.length) renderArtifacts(ui.artifactsRow, m.artifacts);
-      wireMsgActions(ui, m);
-    }
-  });
+  msgs.forEach((m) => renderSavedMessage(m));
   smartScroll();
+}
+
+function renderSavedMessage(m) {
+  if (m.role === "user") {
+    appendUserMsg(m);
+    return;
+  }
+  const ui = createAssistantUI(false);
+  if (m.meta?.task) {
+    renderTaskSnapshot(ui, m.meta.task);
+  }
+  if (m.thought) {
+    ui.thoughtBox.classList.remove("hidden");
+    ui.thoughtContent.textContent = m.thought;
+  }
+  ui.mdBody.innerHTML = renderMarkdown(m.content);
+  if (m.meta?.sources?.length) renderSources(ui.sourcesRow, m.meta.sources);
+  if (m.meta?.artifacts?.length) renderArtifacts(ui.artifactsRow, m.meta.artifacts);
+  wireMsgActions(ui, m);
 }
 
 function appendUserMsg(m) {
   emptyWelcome.classList.add("hidden");
   const wrap = document.createElement("div");
   wrap.className = "msg-wrap user";
-  wrap.innerHTML = `<div class="bubble-user">${esc(m.content)}</div><div class="msg-actions"><button class="msg-act" type="button" data-edit>Edit</button></div>`;
-  wrap.querySelector("[data-edit]").onclick = () => {
-    const next = window.prompt("Edit message:", m.content);
-    if (!next || !next.trim()) return;
-    const c = getConv();
-    const idx = c.messages.findIndex((x) => x.id === m.id);
-    if (idx >= 0) c.messages = c.messages.slice(0, idx);
-    saveAll();
-    renderMessages();
-    sendMessage(next.trim());
-  };
+  wrap.innerHTML = `
+    <div class="bubble-user">${esc(m.content)}</div>
+    <div class="msg-actions">
+      <button class="msg-act" type="button" data-edit>Edit</button>
+    </div>
+  `;
+  wrap.querySelector("[data-edit]").addEventListener("click", async () => {
+    const updated = window.prompt("Edit message:", m.content);
+    if (!updated || !updated.trim() || !activeConvId) return;
+    await api(`/api/conversations/${activeConvId}/messages/${m.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ content: updated.trim(), truncate_after: true }),
+    });
+    await api("/api/chat/stream", { method: "OPTIONS" }).catch(() => {});
+    await selectConversation(activeConvId);
+    await sendMessage(updated.trim(), true, m.created_at);
+  });
   chatStream.appendChild(wrap);
   smartScroll();
 }
@@ -378,16 +352,20 @@ function createAssistantUI(showSkeleton = true) {
   `;
   const thoughtBtn = wrap.querySelector(".thought-btn");
   const thoughtContent = wrap.querySelector(".thought-content");
-  thoughtBtn.onclick = () => thoughtContent.classList.toggle("hidden");
+  thoughtBtn.addEventListener("click", () => thoughtContent.classList.toggle("hidden"));
+
+  const agentPanel = wrap.querySelector(".agent-panel");
   const agentBody = wrap.querySelector(".agent-body");
-  wrap.querySelector("[data-toggle-agent]").onclick = (e) => {
+  wrap.querySelector("[data-toggle-agent]").addEventListener("click", (e) => {
     const h = agentBody.classList.toggle("hidden");
     e.target.textContent = h ? "Expand" : "Hide";
-  };
+  });
+
   chatStream.appendChild(wrap);
   smartScroll();
   return {
-    agentPanel: wrap.querySelector(".agent-panel"),
+    wrap,
+    agentPanel,
     progressFill: wrap.querySelector(".progress-fill"),
     agentSteps: wrap.querySelector(".agent-steps"),
     agentTools: wrap.querySelector(".agent-tools"),
@@ -407,18 +385,33 @@ function createAssistantUI(showSkeleton = true) {
   };
 }
 
+function renderTaskSnapshot(ui, task) {
+  ui.agentPanel.classList.remove("hidden");
+  renderSteps(ui, task.steps || []);
+  (task.tools || []).forEach((t) => {
+    const box = document.createElement("div");
+    box.className = "tool-box";
+    box.innerHTML = `<div class="tool-head"><strong>${esc(t.tool_name)}</strong><span class="st-${t.status}">${esc(t.status)} (${t.duration_ms}ms)</span></div>`;
+    ui.agentTools.appendChild(box);
+  });
+}
+
 function renderSteps(ui, steps) {
   ui.agentSteps.innerHTML = "";
-  let done = 0;
+  let doneCount = 0;
   steps.forEach((s) => {
-    if (s.status === "done") done++;
+    if (s.status === "done") doneCount++;
     const icon = s.status === "done" ? "✓" : s.status === "in_progress" ? "●" : s.status === "error" ? "✕" : "○";
     const row = document.createElement("div");
     row.className = "step-row";
-    row.innerHTML = `<span class="step-left st-${s.status}"><span>${icon}</span><span>${esc(s.title)}</span></span><span class="st-${s.status}" style="font-size:0.74rem">${esc(s.detail || "")}</span>`;
+    row.innerHTML = `
+      <span class="step-left st-${s.status}"><span>${icon}</span><span>${esc(s.title)}</span></span>
+      <span class="st-${s.status}" style="font-size:0.74rem">${esc(s.detail || "")}</span>
+    `;
     ui.agentSteps.appendChild(row);
   });
-  ui.progressFill.style.width = `${steps.length ? Math.round((done / steps.length) * 100) : 0}%`;
+  const pct = steps.length ? Math.round((doneCount / steps.length) * 100) : 0;
+  ui.progressFill.style.width = `${pct}%`;
 }
 
 function renderSources(row, sources) {
@@ -444,390 +437,260 @@ function renderArtifacts(row, artifacts) {
   artifacts.forEach((a) => {
     const link = document.createElement("a");
     link.className = "chip-link";
-    link.href = a.url;
-    link.download = a.filename;
+    link.href = apiUrl(`/api/files/${a.attachment_id}/download?token=${encodeURIComponent(token)}`);
+    link.target = "_blank";
     link.textContent = `Download ${a.filename}`;
     row.appendChild(link);
   });
 }
 
-function renderInlineImages(container, imgs) {
-  imgs.forEach((src) => {
-    const img = document.createElement("img");
-    img.src = src;
-    img.alt = "Generated output";
-    container.appendChild(img);
-  });
-}
-
 function wireMsgActions(ui, msgObj) {
-  ui.copyMsgBtn.onclick = async () => {
+  ui.copyMsgBtn.addEventListener("click", async () => {
     await navigator.clipboard.writeText(msgObj.content || "");
     ui.copyMsgBtn.textContent = "Copied ✓";
     setTimeout(() => (ui.copyMsgBtn.textContent = "Copy"), 1300);
-  };
-  ui.regenBtn.onclick = () => {
-    const c = getConv();
-    const idx = c.messages.findIndex((x) => x.id === msgObj.id);
-    if (idx > 0 && c.messages[idx - 1].role === "user") {
-      const prev = c.messages[idx - 1].content;
-      c.messages = c.messages.slice(0, idx - 1);
-      saveAll();
-      renderMessages();
-      sendMessage(prev);
-    }
-  };
-  ui.contBtn.onclick = () => sendMessage("Continue from where you stopped.");
-}
-
-/* Browser Sandbox Tools */
-function runSandboxedJs(code) {
-  return new Promise((resolve) => {
-    const src = `self.onmessage=(e)=>{try{const fn=new Function(e.data);let r=fn();if(r===undefined)r=(0,eval)(e.data);self.postMessage({ok:true,result:r});}catch(err){self.postMessage({ok:false,error:err.message});}};`;
-    const blob = new Blob([src], { type: "application/javascript" });
-    const url = URL.createObjectURL(blob);
-    const w = new Worker(url);
-    const t = setTimeout(() => { w.terminate(); URL.revokeObjectURL(url); resolve({ error: "Timed out" }); }, 3000);
-    w.onmessage = (e) => { clearTimeout(t); w.terminate(); URL.revokeObjectURL(url); resolve(e.data); };
-    w.postMessage(code);
   });
-}
-
-function analyzeCsvText(raw) {
-  const lines = raw.trim().split(/\r?\n/);
-  if (lines.length < 2) return { row_count: 0, columns: [] };
-  const cols = lines[0].split(",").map((c) => c.trim());
-  const rows = lines.slice(1).map((l) => l.split(",").map((v) => v.trim()));
-  const stats = {};
-  cols.forEach((col, ci) => {
-    const nums = rows.map((r) => Number(r[ci])).filter((n) => !Number.isNaN(n) && rows[0][ci] !== "");
-    if (nums.length >= Math.max(1, rows.length / 2)) {
-      const sum = nums.reduce((a, b) => a + b, 0);
-      stats[col] = {
-        count: nums.length,
-        min: Math.min(...nums),
-        max: Math.max(...nums),
-        mean: Number((sum / nums.length).toFixed(3)),
-        sum: Number(sum.toFixed(3)),
-      };
+  ui.regenBtn.addEventListener("click", async () => {
+    if (!activeConvId) return;
+    const convData = await api(`/api/conversations/${activeConvId}`);
+    const msgs = convData.messages || [];
+    const idx = msgs.findIndex((x) => x.id === msgObj.id);
+    if (idx > 0 && msgs[idx - 1].role === "user") {
+      const prevUser = msgs[idx - 1];
+      await sendMessage(prevUser.content, true, prevUser.created_at);
     }
   });
-  return { row_count: rows.length, columns: cols, numeric_stats: stats };
+  ui.contBtn.addEventListener("click", () => sendMessage("Continue from where you stopped."));
 }
 
-function buildSvgChart(title, labels, values) {
-  const items = labels.map((l, i) => [l, Number(values[i] || 0)]).slice(0, 12);
-  const maxV = Math.max(...items.map((x) => Math.abs(x[1])), 1);
-  const w = 620, h = 260, padL = 44, padB = 46, padT = 40;
-  const plotW = w - padL - 20, plotH = h - padB - padT;
-  const step = plotW / Math.max(1, items.length);
-  const bw = Math.max(16, Math.floor(step * 0.6));
-  const bars = items.map(([lbl, val], i) => {
-    const bh = Math.round((Math.max(0, val) / maxV) * plotH);
-    const x = Math.round(padL + i * step + (step - bw) / 2);
-    const y = Math.round(padT + plotH - bh);
-    return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="6" fill="#38bdf8"/><text x="${x + bw / 2}" y="${Math.max(15, y - 5)}" text-anchor="middle" fill="#e2e8f0" font-size="11">${val}</text><text x="${x + bw / 2}" y="${h - 20}" text-anchor="middle" fill="#94a3b8" font-size="11">${esc(String(lbl).slice(0, 10))}</text>`;
-  }).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w}px;background:#0b111c;border-radius:12px;border:1px solid #1e293b"><text x="18" y="25" fill="#f8fafc" font-size="14" font-weight="700">${esc(title)}</text>${bars}</svg>`;
-}
-
-/* Attachments */
+/* File Attachments */
 function renderAttachmentBar() {
   attachmentBar.innerHTML = "";
   attachmentBar.classList.toggle("hidden", !pendingAttachments.length);
-  pendingAttachments.forEach((a) => {
+  pendingAttachments.forEach((att) => {
     const chip = document.createElement("div");
     chip.className = "att-chip";
-    chip.innerHTML = `<span>${esc(a.filename)}</span><button type="button">&times;</button>`;
-    chip.querySelector("button").onclick = () => {
-      pendingAttachments = pendingAttachments.filter((x) => x.id !== a.id);
+    chip.innerHTML = `<span>${esc(att.filename)}</span><button type="button">&times;</button>`;
+    chip.querySelector("button").addEventListener("click", () => {
+      pendingAttachments = pendingAttachments.filter((x) => x.id !== att.id);
       renderAttachmentBar();
-    };
+    });
     attachmentBar.appendChild(chip);
   });
 }
 
-async function attachFiles(files) {
-  for (const f of files) {
-    const id = `att_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`;
-    if (f.type.startsWith("image/")) {
-      const dataUrl = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
-      pendingAttachments.push({ id, filename: f.name, mime: f.type, b64: dataUrl.split(",")[1], text: "" });
-    } else {
-      const text = await f.text();
-      pendingAttachments.push({ id, filename: f.name, mime: f.type || "text/plain", text: text.slice(0, 30000), b64: "" });
-    }
+async function uploadFiles(fileList) {
+  if (!activeConvId) await createNewChat();
+  for (const file of fileList) {
+    streamStatus.classList.remove("hidden");
+    streamStatus.textContent = `Uploading ${file.name}...`;
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const data = await api("/api/files/upload", {
+      method: "POST",
+      body: JSON.stringify({
+        conversation_id: activeConvId,
+        filename: file.name,
+        mime_type: file.type,
+        content_base64: btoa(bin),
+      }),
+    });
+    pendingAttachments.push(data.attachment);
     renderAttachmentBar();
   }
+  streamStatus.classList.add("hidden");
 }
 
-/* Gemini API Calls */
-async function streamGemini(payload, signal, onThought, onText, onSources) {
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${CHAT_MODEL}:streamGenerateContent?alt=sse`,
-    { method: "POST", headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" }, signal, body: JSON.stringify(payload) }
-  );
-  if (!res.ok) throw new Error(`Gemini API ${res.status}: ${(await res.text()).slice(0, 260)}`);
-  const reader = res.body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  const rawParts = [];
-  const toolCalls = [];
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    const lines = buf.split("\n");
-    buf = lines.pop() || "";
-    for (const raw of lines) {
-      const line = raw.trim();
-      if (!line.startsWith("data:")) continue;
-      const body = line.slice(5).trim();
-      if (!body || body === "[DONE]") continue;
-      const chunk = JSON.parse(body);
-      const um = chunk.usageMetadata;
-      if (um) {
-        usageStats.promptTokens += um.promptTokenCount || 0;
-        usageStats.completionTokens += um.candidatesTokenCount || 0;
-      }
-      const cand = (chunk.candidates || [])[0];
-      if (!cand) continue;
-      for (const p of cand.content?.parts || []) {
-        rawParts.push(p);
-        if (p.thought && p.text !== undefined) onThought(p.text);
-        else if (p.text !== undefined) onText(p.text);
-        else if (p.functionCall) toolCalls.push(p.functionCall);
-      }
-      const srcs = (cand.groundingMetadata?.groundingChunks || [])
-        .filter((c) => c.web?.uri)
-        .map((c) => ({ title: c.web.title || c.web.uri, url: c.web.uri }));
-      if (srcs.length) onSources(srcs);
-    }
-  }
-  usageStats.requests += 1;
-  saveAll();
-  return { rawParts, toolCalls };
-}
-
-async function generateImage(prompt) {
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent`,
-    {
-      method: "POST",
-      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } }),
-    }
-  );
-  if (!res.ok) throw new Error(`Image API ${res.status}: ${(await res.text()).slice(0, 220)}`);
-  const data = await res.json();
-  const imgs = [];
-  const txt = [];
-  for (const p of (data.candidates || [{}])[0].content?.parts || []) {
-    if (p.inlineData) imgs.push(`data:${p.inlineData.mimeType || "image/png"};base64,${p.inlineData.data}`);
-    else if (p.text) txt.push(p.text);
-  }
-  return { imgs, caption: txt.join("\n") };
-}
-
-async function waitWhilePaused() {
-  while (paused && !cancelled) await new Promise((r) => setTimeout(r, 200));
-  return !cancelled;
-}
-
-function waitForApproval(approvalId) {
-  return new Promise((resolve) => {
-    approvalWaiters.set(approvalId, resolve);
-  });
-}
-
-async function sendMessage(promptText) {
+/* Streaming Chat & Agent Execution */
+async function sendMessage(promptText, isRegen = false, regenTs = null) {
   if (!promptText.trim() || activeAbort) return;
-  if (!activeConvId) createNewChat();
-  const conv = getConv();
-  if (conv.title === "New Conversation") conv.title = promptText.slice(0, 44);
-  conv.updatedAt = Date.now();
+  if (!activeConvId) await createNewChat();
+  if (isRegen && regenTs) {
+    await selectConversation(activeConvId);
+  }
 
-  const atts = [...pendingAttachments];
+  const atts = pendingAttachments.map((a) => a.id);
   pendingAttachments = [];
   renderAttachmentBar();
 
-  const attSummary = atts.map((a) => (a.text ? `[Attached ${a.filename} id=${a.id}]\n${a.text.slice(0, 4000)}` : `[Attached image ${a.filename}]`)).join("\n\n");
-  const fullUserPrompt = attSummary ? `${promptText}\n\n${attSummary}` : promptText;
-  const uMsg = { id: `m_${Date.now()}`, role: "user", content: promptText };
-  conv.messages.push(uMsg);
-  saveAll();
-  renderConvList();
-  activeConvTitle.textContent = conv.title;
-  appendUserMsg(uMsg);
-
-  const ui = createAssistantUI(true);
   activeAbort = new AbortController();
-  paused = false;
-  cancelled = false;
   sendBtn.classList.add("hidden");
   stopBtn.classList.remove("hidden");
   streamStatus.classList.remove("hidden");
   streamStatus.textContent = agentMode ? "Agent Planning..." : "Thinking...";
 
+  let ui = null;
+  let currentTaskId = null;
+  let currentSteps = [];
   let textAcc = "";
   let thoughtAcc = "";
   let sourcesAcc = [];
   let artifactsAcc = [];
-  let imgsAcc = [];
-  let steps = null;
+  const toolCards = new Map();
 
   try {
-    if (imageMode && !agentMode) {
-      streamStatus.textContent = "Generating image...";
-      const g = await generateImage(promptText);
-      ui.skeleton.classList.add("hidden");
-      imgsAcc = g.imgs;
-      textAcc = g.caption || `Generated image for: *${promptText}*`;
-      ui.mdBody.innerHTML = renderMarkdown(textAcc);
-      renderInlineImages(ui.mdBody, imgsAcc);
-    } else {
-      const memLine = memories.length ? `User Memories:\n${memories.map((m) => `- ${m.key}: ${m.value}`).join("\n")}\n\n` : "";
-      const ctxLine = conv.projectContext ? `Project Context:\n${conv.projectContext}\n\n` : "";
-      const sys = `${agentMode ? "You are AUTO AGENT (Browser Edition) with real sandbox, CSV, SVG chart, and memory tools. Execute tasks step-by-step and never fabricate tool outputs." : "You are AUTO AGENT in standard mode."} ${memLine}${ctxLine}`;
+    const res = await fetch(apiUrl("/api/chat/stream"), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      signal: activeAbort.signal,
+      body: JSON.stringify({
+        conversation_id: activeConvId,
+        prompt: promptText,
+        attachment_ids: atts,
+        agent_mode: agentMode,
+        web_search: webSearchMode,
+        image_mode: imageMode,
+        require_approval: document.getElementById("approveCheck").checked,
+        regenerate_from_created_at: regenTs,
+      }),
+    });
 
-      const recent = conv.messages.slice(-18);
-      const contents = recent.map((m, idx) => {
-        const parts = [{ text: idx === recent.length - 1 ? fullUserPrompt : m.content }];
-        if (idx === recent.length - 1) {
-          atts.filter((a) => a.b64).forEach((a) => parts.push({ inlineData: { mimeType: a.mime, data: a.b64 } }));
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const frames = buf.split("\n\n");
+      buf = frames.pop() || "";
+
+      for (const frame of frames) {
+        let ev = "message";
+        let ds = "";
+        for (const line of frame.split("\n")) {
+          if (line.startsWith("event:")) ev = line.slice(6).trim();
+          else if (line.startsWith("data:")) ds += line.slice(5).trim();
         }
-        return { role: m.role === "assistant" ? "model" : "user", parts };
-      });
+        if (!ds) continue;
+        const data = JSON.parse(ds);
 
-      if (agentMode) {
-        steps = [
-          { title: "Understand request", status: "done", detail: "Parsed objective" },
-          { title: "Plan workflow", status: "done", detail: "Selected tools" },
-          { title: "Execute tools", status: "in_progress", detail: "Running" },
-          { title: "Review & verify", status: "pending", detail: "" },
-          { title: "Deliver result", status: "pending", detail: "" },
-        ];
-        ui.agentPanel.classList.remove("hidden");
-        ui.logsBox.classList.remove("hidden");
-        ui.pauseBtn.classList.remove("hidden");
-        ui.cancelBtn.classList.remove("hidden");
-        renderSteps(ui, steps);
-        ui.pauseBtn.onclick = () => { paused = true; ui.pauseBtn.classList.add("hidden"); ui.resumeBtn.classList.remove("hidden"); streamStatus.textContent = "Paused"; };
-        ui.resumeBtn.onclick = () => { paused = false; ui.resumeBtn.classList.add("hidden"); ui.pauseBtn.classList.remove("hidden"); streamStatus.textContent = "Resumed"; };
-        ui.cancelBtn.onclick = () => { cancelled = true; activeAbort.abort(); };
-      }
+        if (ev === "user_message") {
+          appendUserMsg(data);
+          ui = createAssistantUI(true);
+        } else if (ev === "conversation_updated") {
+          activeConvTitle.textContent = data.title;
+          loadConversations();
+        } else if (ev === "task_created") {
+          currentTaskId = data.id;
+          currentSteps = data.steps || [];
+          ui.agentPanel.classList.remove("hidden");
+          ui.pauseBtn.classList.remove("hidden");
+          ui.cancelBtn.classList.remove("hidden");
+          ui.logsBox.classList.remove("hidden");
+          renderSteps(ui, currentSteps);
 
-      const reqApprove = document.getElementById("approveCheck").checked;
-      for (let turn = 0; turn < (agentMode ? 8 : 1); turn++) {
-        if (!(await waitWhilePaused())) break;
-        const payload = { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { thinkingConfig: { includeThoughts: true } } };
-        if (agentMode) payload.tools = [{ functionDeclarations: AGENT_TOOLS }];
-        else if (webSearchMode) payload.tools = [{ googleSearch: {} }];
-
-        const { rawParts, toolCalls } = await streamGemini(
-          payload,
-          activeAbort.signal,
-          (t) => { ui.skeleton.classList.add("hidden"); ui.thoughtBox.classList.remove("hidden"); thoughtAcc += t; ui.thoughtContent.textContent = thoughtAcc; },
-          (t) => { ui.skeleton.classList.add("hidden"); textAcc += t; ui.mdBody.innerHTML = renderMarkdown(textAcc); smartScroll(); },
-          (s) => { sourcesAcc = sourcesAcc.concat(s); renderSources(ui.sourcesRow, sourcesAcc); }
-        );
-
-        if (rawParts.length) contents.push({ role: "model", parts: rawParts });
-        if (!toolCalls.length) break;
-
-        const respParts = [];
-        for (const tc of toolCalls) {
-          const aid = `ap_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`;
-          const needsApp = reqApprove && ["run_js", "write_sandbox_file"].includes(tc.name);
+          ui.pauseBtn.onclick = async () => {
+            await api(`/api/tasks/${currentTaskId}/pause`, { method: "POST" });
+            ui.pauseBtn.classList.add("hidden");
+            ui.resumeBtn.classList.remove("hidden");
+            streamStatus.textContent = "Paused";
+          };
+          ui.resumeBtn.onclick = async () => {
+            await api(`/api/tasks/${currentTaskId}/resume`, { method: "POST" });
+            ui.resumeBtn.classList.add("hidden");
+            ui.pauseBtn.classList.remove("hidden");
+            streamStatus.textContent = "Resumed";
+          };
+          ui.cancelBtn.onclick = async () => {
+            await api(`/api/tasks/${currentTaskId}/cancel`, { method: "POST" });
+            streamStatus.textContent = "Stopping...";
+          };
+        } else if (ev === "step_update") {
+          const st = currentSteps.find((s) => s.step_index === data.step_index);
+          if (st) {
+            st.status = data.status;
+            st.detail = data.detail || "";
+            renderSteps(ui, currentSteps);
+          }
+        } else if (ev === "log") {
+          ui.logsBox.textContent += `[${data.level}] ${data.message}\n`;
+          ui.logsBox.scrollTop = ui.logsBox.scrollHeight;
+        } else if (ev === "thought") {
+          ui.skeleton.classList.add("hidden");
+          ui.thoughtBox.classList.remove("hidden");
+          thoughtAcc += data.text || "";
+          ui.thoughtContent.textContent = thoughtAcc;
+        } else if (ev === "tool_call") {
+          ui.skeleton.classList.add("hidden");
+          ui.agentPanel.classList.remove("hidden");
+          streamStatus.textContent = `Running ${data.name}...`;
           const box = document.createElement("div");
           box.className = "tool-box";
           box.innerHTML = `
-            <div class="tool-head"><strong>&#9889; ${esc(tc.name)}</strong><span class="${needsApp ? "st-in_progress" : "st-in_progress"}">${needsApp ? "awaiting approval" : "running"}</span></div>
-            <div class="tool-args">${esc(JSON.stringify(tc.args || {}))}</div>
-            <div class="approval-row${needsApp ? "" : " hidden"}"><button class="btn-approve" type="button">Approve &amp; Run</button><button class="btn-reject" type="button">Reject</button></div>
+            <div class="tool-head">
+              <strong>&#9889; ${esc(data.name)}</strong>
+              <span class="st-${data.status}">${esc(data.status)}</span>
+            </div>
+            <div class="tool-args">${esc(JSON.stringify(data.args))}</div>
+            <div class="approval-row${data.status === "awaiting_approval" ? "" : " hidden"}">
+              <button class="btn-approve" type="button">Approve &amp; Run</button>
+              <button class="btn-reject" type="button">Reject</button>
+            </div>
           `;
-          const stEl = box.querySelector(".tool-head span");
+          const statusEl = box.querySelector(".tool-head span");
           const appRow = box.querySelector(".approval-row");
+          box.querySelector(".btn-approve").onclick = async () => {
+            appRow.classList.add("hidden");
+            await api(`/api/tasks/${currentTaskId}/approve`, { method: "POST", body: JSON.stringify({ approval_id: data.id, approved: true }) });
+          };
+          box.querySelector(".btn-reject").onclick = async () => {
+            appRow.classList.add("hidden");
+            await api(`/api/tasks/${currentTaskId}/approve`, { method: "POST", body: JSON.stringify({ approval_id: data.id, approved: false }) });
+          };
           ui.agentTools.appendChild(box);
-          ui.logsBox.textContent += `[tool] ${tc.name}\n`;
-
-          let approved = true;
-          if (needsApp) {
-            approved = await new Promise((resolve) => {
-              box.querySelector(".btn-approve").onclick = () => { appRow.classList.add("hidden"); resolve(true); };
-              box.querySelector(".btn-reject").onclick = () => { appRow.classList.add("hidden"); resolve(false); };
-            });
+          toolCards.set(data.id, { box, statusEl, appRow });
+          smartScroll();
+        } else if (ev === "tool_output") {
+          ui.logsBox.textContent += data.chunk || "";
+          ui.logsBox.scrollTop = ui.logsBox.scrollHeight;
+        } else if (ev === "tool_status") {
+          const tc = toolCards.get(data.id);
+          if (tc) {
+            tc.statusEl.className = `st-${data.status}`;
+            tc.statusEl.textContent = data.status;
           }
-
-          let out;
-          if (!approved) {
-            out = { rejected_by_user: true };
-            stEl.className = "st-error";
-            stEl.textContent = "rejected";
-          } else {
-            stEl.textContent = "running";
-            if (tc.name === "run_js") out = await runSandboxedJs(String(tc.args?.code || ""));
-            else if (tc.name === "analyze_csv") {
-              const found = atts.find((a) => a.id === tc.args?.attachment_id) || atts[0];
-              out = found ? analyzeCsvText(found.text) : { error: "CSV attachment not found" };
-            } else if (tc.name === "generate_chart_svg") {
-              const svg = buildSvgChart(String(tc.args?.title || "Chart"), tc.args?.labels || [], tc.args?.values || []);
-              const blobUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-              artifactsAcc.push({ filename: "chart.svg", url: blobUrl });
-              renderArtifacts(ui.artifactsRow, artifactsAcc);
-              const div = document.createElement("div");
-              div.innerHTML = svg;
-              ui.mdBody.after(div);
-              out = { ok: true, chart: "rendered inline" };
-            } else if (tc.name === "write_sandbox_file") {
-              vfs[tc.args.path] = String(tc.args.content || "");
-              saveAll();
-              const blobUrl = URL.createObjectURL(new Blob([vfs[tc.args.path]], { type: "text/plain" }));
-              artifactsAcc.push({ filename: tc.args.path, url: blobUrl });
-              renderArtifacts(ui.artifactsRow, artifactsAcc);
-              out = { ok: true, path: tc.args.path, bytes: vfs[tc.args.path].length };
-            } else if (tc.name === "read_sandbox_file") {
-              out = tc.args.path in vfs ? { path: tc.args.path, content: vfs[tc.args.path] } : { error: "Not found" };
-            } else if (tc.name === "list_sandbox_files") {
-              out = { files: Object.keys(vfs) };
-            } else if (tc.name === "save_memory") {
-              memories.push({ id: `mem_${Date.now()}`, key: tc.args.key, value: tc.args.value });
-              saveAll();
-              out = { ok: true };
-            } else out = { error: "Unknown tool" };
-
-            const ok = !out.error;
-            stEl.className = ok ? "st-done" : "st-error";
-            stEl.textContent = ok ? "done" : "error";
-            ui.logsBox.textContent += `[result] ${JSON.stringify(out).slice(0, 180)}\n`;
+        } else if (ev === "tool_result") {
+          const tc = toolCards.get(data.id);
+          if (tc) {
+            tc.statusEl.className = `st-${data.status}`;
+            tc.statusEl.textContent = data.status;
+            tc.appRow.classList.add("hidden");
           }
-          const fr = { name: tc.name, response: out };
-          if (tc.id) fr.id = tc.id;
-          respParts.push({ functionResponse: fr });
+        } else if (ev === "task_status") {
+          ui.pauseBtn.classList.add("hidden");
+          ui.resumeBtn.classList.add("hidden");
+          ui.cancelBtn.classList.add("hidden");
+        } else if (ev === "artifact") {
+          artifactsAcc.push(data);
+          renderArtifacts(ui.artifactsRow, artifactsAcc);
+        } else if (ev === "grounding") {
+          sourcesAcc = sourcesAcc.concat(data.sources || []);
+          renderSources(ui.sourcesRow, sourcesAcc);
+        } else if (ev === "text") {
+          ui.skeleton.classList.add("hidden");
+          streamStatus.textContent = "Responding...";
+          textAcc += data.text || "";
+          ui.mdBody.innerHTML = renderMarkdown(textAcc);
+          smartScroll();
+        } else if (ev === "error") {
+          ui.skeleton.classList.add("hidden");
+          textAcc += `\n\n**Error:** ${data.message}`;
+          ui.mdBody.innerHTML = renderMarkdown(textAcc);
+        } else if (ev === "done" && data.message) {
+          wireMsgActions(ui, data.message);
         }
-        contents.push({ role: "user", parts: respParts });
-      }
-      if (steps) {
-        steps[2].status = "done";
-        steps[3].status = "done";
-        steps[4].status = "done";
-        renderSteps(ui, steps);
-        ui.pauseBtn.classList.add("hidden");
-        ui.resumeBtn.classList.add("hidden");
-        ui.cancelBtn.classList.add("hidden");
       }
     }
   } catch (err) {
-    if (err.name !== "AbortError") {
+    if (err.name !== "AbortError" && ui) {
       ui.skeleton.classList.add("hidden");
-      textAcc += `\n\n**Error:** ${err.message}`;
-      ui.mdBody.innerHTML = renderMarkdown(textAcc);
+      ui.mdBody.innerHTML = renderMarkdown(`${textAcc}\n\n**Error:** ${err.message}`);
     }
   } finally {
-    const aMsg = { id: `m_${Date.now()}`, role: "assistant", content: textAcc, thought: thoughtAcc, steps, sources: sourcesAcc, artifacts: artifactsAcc, images: imgsAcc };
-    conv.messages.push(aMsg);
-    saveAll();
-    wireMsgActions(ui, aMsg);
     activeAbort = null;
     sendBtn.classList.remove("hidden");
     stopBtn.classList.add("hidden");
@@ -835,44 +698,66 @@ async function sendMessage(promptText) {
   }
 }
 
-/* Event Bindings */
-sendBtn.onclick = () => {
-  const v = promptInput.value.trim();
-  if (!v) return;
+/* Composer & UI Events */
+sendBtn.addEventListener("click", () => {
+  const val = promptInput.value.trim();
+  if (!val) return;
   promptInput.value = "";
   promptInput.style.height = "auto";
-  sendMessage(v);
-};
+  sendMessage(val);
+});
 
 promptInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendBtn.click(); }
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendBtn.click();
+  }
 });
+
 promptInput.addEventListener("input", () => {
   promptInput.style.height = "auto";
   promptInput.style.height = `${Math.min(promptInput.scrollHeight, 170)}px`;
 });
-stopBtn.onclick = () => { cancelled = true; if (activeAbort) activeAbort.abort(); };
 
-document.getElementById("attachBtn").onclick = () => document.getElementById("fileInput").click();
-document.getElementById("fileInput").onchange = (e) => { if (e.target.files?.length) attachFiles(e.target.files); e.target.value = ""; };
+stopBtn.addEventListener("click", () => {
+  if (activeAbort) activeAbort.abort();
+});
+
+document.getElementById("attachBtn").addEventListener("click", () => document.getElementById("fileInput").click());
+document.getElementById("fileInput").addEventListener("change", (e) => {
+  if (e.target.files?.length) uploadFiles(e.target.files);
+  e.target.value = "";
+});
 
 const dropZone = document.getElementById("dropZone");
 dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("drag-over"); });
 dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
-dropZone.addEventListener("drop", (e) => { e.preventDefault(); dropZone.classList.remove("drag-over"); if (e.dataTransfer.files?.length) attachFiles(e.dataTransfer.files); });
+dropZone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropZone.classList.remove("drag-over");
+  if (e.dataTransfer.files?.length) uploadFiles(e.dataTransfer.files);
+});
 
-document.getElementById("voiceBtn").onclick = () => {
+/* Voice Input */
+document.getElementById("voiceBtn").addEventListener("click", () => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return alert("Speech recognition not supported in this browser.");
-  const r = new SR();
-  r.lang = "en-US";
+  if (!SR) {
+    alert("Speech recognition is not supported in this browser.");
+    return;
+  }
+  const rec = new SR();
+  rec.lang = "en-US";
   streamStatus.classList.remove("hidden");
   streamStatus.textContent = "Listening...";
-  r.onresult = (ev) => { promptInput.value = `${promptInput.value} ${ev.results[0][0].transcript}`.trim(); streamStatus.classList.add("hidden"); };
-  r.onerror = () => streamStatus.classList.add("hidden");
-  r.start();
-};
+  rec.onresult = (ev) => {
+    promptInput.value = `${promptInput.value} ${ev.results[0][0].transcript}`.trim();
+    streamStatus.classList.add("hidden");
+  };
+  rec.onerror = () => streamStatus.classList.add("hidden");
+  rec.start();
+});
 
+/* Code Copy & Live HTML Preview inside chat */
 chatStream.addEventListener("click", async (e) => {
   const copyB64 = e.target.dataset?.copy;
   if (copyB64) {
@@ -884,7 +769,10 @@ chatStream.addEventListener("click", async (e) => {
   if (prevB64) {
     const codeCard = e.target.closest(".code-card");
     const existing = codeCard.parentNode.querySelector(".preview-iframe");
-    if (existing) { existing.remove(); return; }
+    if (existing) {
+      existing.remove();
+      return;
+    }
     const iframe = document.createElement("iframe");
     iframe.className = "preview-iframe";
     iframe.sandbox = "allow-scripts";
@@ -893,105 +781,204 @@ chatStream.addEventListener("click", async (e) => {
   }
 });
 
+/* More Tools Menu */
 const moreToolsMenu = document.getElementById("moreToolsMenu");
-document.getElementById("moreToolsBtn").onclick = () => moreToolsMenu.classList.toggle("hidden");
-document.addEventListener("click", (e) => { if (!e.target.closest(".more-menu-wrap")) moreToolsMenu.classList.add("hidden"); });
-document.getElementById("continueBtn").onclick = () => { moreToolsMenu.classList.add("hidden"); sendMessage("Continue from your previous response."); };
-document.getElementById("projectCtxBtn").onclick = () => {
-  moreToolsMenu.classList.add("hidden");
-  const c = getConv();
-  if (!c) return;
-  const n = window.prompt("Project Context:", c.projectContext || "");
-  if (n !== null) { c.projectContext = n; saveAll(); }
-};
+document.getElementById("moreToolsBtn").addEventListener("click", () => moreToolsMenu.classList.toggle("hidden"));
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".more-menu-wrap")) moreToolsMenu.classList.add("hidden");
+});
 
-function downloadFile(name, text, type) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type }));
-  a.download = name;
-  a.click();
-}
-document.getElementById("exportMdBtn").onclick = () => {
-  const c = getConv();
-  if (!c) return;
-  const md = `# ${c.title}\n\n` + c.messages.map((m) => `**${m.role.toUpperCase()}**:\n\n${m.content}`).join("\n\n---\n\n");
-  downloadFile(`${c.id}.md`, md, "text/markdown");
-};
-document.getElementById("exportJsonBtn").onclick = () => {
+document.getElementById("continueBtn").addEventListener("click", () => {
   moreToolsMenu.classList.add("hidden");
-  const c = getConv();
-  if (c) downloadFile(`${c.id}.json`, JSON.stringify(c, null, 2), "application/json");
-};
+  sendMessage("Continue from your previous response.");
+});
 
+document.getElementById("projectCtxBtn").addEventListener("click", async () => {
+  moreToolsMenu.classList.add("hidden");
+  if (!activeConvId) return;
+  const data = await api(`/api/conversations/${activeConvId}`);
+  const next = window.prompt("Project Context for this conversation:", data.conversation.project_context || "");
+  if (next !== null) {
+    await api(`/api/conversations/${activeConvId}`, { method: "PATCH", body: JSON.stringify({ project_context: next }) });
+  }
+});
+
+document.getElementById("exportMdBtn").addEventListener("click", () => {
+  if (activeConvId) window.open(apiUrl(`/api/conversations/${activeConvId}/export?format=md&token=${encodeURIComponent(token)}`), "_blank");
+});
+document.getElementById("exportJsonBtn").addEventListener("click", () => {
+  moreToolsMenu.classList.add("hidden");
+  if (activeConvId) window.open(apiUrl(`/api/conversations/${activeConvId}/export?format=json&token=${encodeURIComponent(token)}`), "_blank");
+});
+
+/* Hint chips */
 document.querySelectorAll(".hint-chip").forEach((c) => {
-  c.onclick = () => {
+  c.addEventListener("click", () => {
     agentMode = c.dataset.agent === "1";
     webSearchMode = c.dataset.search === "1";
     syncModeUI();
     sendMessage(c.dataset.prompt);
-  };
+  });
 });
 
-document.getElementById("newChatBtn").onclick = createNewChat;
-convSearchInput.oninput = renderConvList;
-document.getElementById("toggleArchivedBtn").onclick = (e) => { showArchived = !showArchived; e.target.classList.toggle("active", showArchived); renderConvList(); };
+/* Sidebar & Modals */
+document.getElementById("newChatBtn").addEventListener("click", createNewChat);
+convSearchInput.addEventListener("input", loadConversations);
+document.getElementById("toggleArchivedBtn").addEventListener("click", (e) => {
+  showArchived = !showArchived;
+  e.target.classList.toggle("active", showArchived);
+  loadConversations();
+});
 
-function closeMobileSidebar() { sidebar.classList.remove("open"); sidebarBackdrop.classList.add("hidden"); }
-document.getElementById("mobileMenuBtn").onclick = () => {
-  if (window.innerWidth <= 820) { sidebar.classList.toggle("open"); sidebarBackdrop.classList.toggle("hidden", !sidebar.classList.contains("open")); }
-  else sidebar.classList.toggle("collapsed");
-};
-sidebarBackdrop.onclick = closeMobileSidebar;
+function closeMobileSidebar() {
+  sidebar.classList.remove("open");
+  sidebarBackdrop.classList.add("hidden");
+}
 
-document.querySelectorAll("[data-close-info]").forEach((el) => { el.onclick = () => infoModal.classList.add("hidden"); });
-document.getElementById("openMemoryBtn").onclick = () => {
+document.getElementById("mobileMenuBtn").addEventListener("click", () => {
+  if (window.innerWidth <= 820) {
+    sidebar.classList.toggle("open");
+    sidebarBackdrop.classList.toggle("hidden", !sidebar.classList.contains("open"));
+  } else {
+    sidebar.classList.toggle("collapsed");
+  }
+});
+sidebarBackdrop.addEventListener("click", closeMobileSidebar);
+
+document.querySelectorAll("[data-close-info]").forEach((el) => {
+  el.addEventListener("click", () => infoModal.classList.add("hidden"));
+});
+
+document.getElementById("openMemoryBtn").addEventListener("click", async () => {
   infoModalTitle.textContent = "Memory Manager";
+  const data = await api(`/api/memories?conversation_id=${encodeURIComponent(activeConvId || "")}`);
+  const list = data.memories || [];
   infoModalBody.innerHTML = `
-    <form id="memForm" class="row-actions"><input id="mk" placeholder="Key" required /><input id="mv" placeholder="Value..." style="flex:2" required /><button class="btn-secondary" type="submit">Save</button></form>
-    ${memories.map((m) => `<div class="prov-row"><strong>${esc(m.key)}</strong><span>${esc(m.value)}</span><button class="btn-secondary" data-dm="${m.id}">Delete</button></div>`).join("") || "<p>No memories yet.</p>"}
+    <form id="memAddForm" class="row-actions">
+      <input id="memKey" placeholder="Key (e.g. coding_style)" required />
+      <input id="memVal" placeholder="Preference or fact..." style="flex:2" required />
+      <button class="btn-secondary" type="submit">Save</button>
+    </form>
+    <div id="memItems" class="stack">
+      ${list.map((m) => `<div class="prov-row"><strong>${esc(m.key)}</strong><span>${esc(m.value)}</span><button class="btn-secondary" data-del-mem="${m.id}">Delete</button></div>`).join("") || "<p>No saved memories yet.</p>"}
+    </div>
   `;
   infoModal.classList.remove("hidden");
-  document.getElementById("memForm").onsubmit = (e) => {
+  document.getElementById("memAddForm").onsubmit = async (e) => {
     e.preventDefault();
-    memories.push({ id: `mem_${Date.now()}`, key: document.getElementById("mk").value, value: document.getElementById("mv").value });
-    saveAll();
+    await api("/api/memories", { method: "POST", body: JSON.stringify({ key: document.getElementById("memKey").value, value: document.getElementById("memVal").value }) });
     document.getElementById("openMemoryBtn").click();
   };
-  infoModalBody.querySelectorAll("[data-dm]").forEach((b) => {
-    b.onclick = () => { memories = memories.filter((x) => x.id !== b.dataset.dm); saveAll(); document.getElementById("openMemoryBtn").click(); };
+  infoModalBody.querySelectorAll("[data-del-mem]").forEach((b) => {
+    b.onclick = async () => {
+      await api(`/api/memories/${b.dataset.delMem}`, { method: "DELETE" });
+      document.getElementById("openMemoryBtn").click();
+    };
   });
-};
+});
 
-document.getElementById("openUsageBtn").onclick = () => {
-  infoModalTitle.textContent = "Browser Session Usage";
-  infoModalBody.innerHTML = `<div class="prov-row"><strong>Requests</strong><span>${usageStats.requests}</span></div><div class="prov-row"><strong>Prompt Tokens</strong><span>${usageStats.promptTokens}</span></div><div class="prov-row"><strong>Completion Tokens</strong><span>${usageStats.completionTokens}</span></div>`;
+document.getElementById("openProvidersBtn").addEventListener("click", async () => {
+  infoModalTitle.textContent = "Server AI Providers & Routing";
+  const data = await api("/api/providers");
+  infoModalBody.innerHTML = data.providers
+    .map(
+      (p) => `
+      <form class="prov-row" data-prov="${p.provider}">
+        <div><strong>${esc(p.label)}</strong><div style="font-size:0.75rem;color:${p.configured ? "#34d399" : "#94a3b8"}">${p.configured ? "Configured" : "Not configured"} • ${esc(p.model)}</div></div>
+        <input type="password" placeholder="New API key (optional)" />
+        <button class="btn-secondary" type="submit">Save</button>
+      </form>
+    `
+    )
+    .join("");
   infoModal.classList.remove("hidden");
-};
+  infoModalBody.querySelectorAll("[data-prov]").forEach((f) => {
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const key = f.querySelector("input").value.trim();
+      await api("/api/providers", { method: "POST", body: JSON.stringify({ provider: f.dataset.prov, api_key: key, enabled: true }) });
+      document.getElementById("openProvidersBtn").click();
+    };
+  });
+});
 
-document.getElementById("openSetupBtn").onclick = () => {
-  infoModalTitle.textContent = "Architecture & Full-Stack Repo";
-  infoModalBody.innerHTML = `<p>This is the static GitHub Pages Browser Edition of <strong>AUTO AGENT</strong> (using client-side SSE, Web Search Grounding, Image Generation, CSV analysis, SVG charts, and Web Worker JS sandbox).</p><p>Your full Python + SQLite + Headless Chrome + Linux Sandbox backend is saved privately in <code>DFROXT/auto-agent</code>.</p>`;
+document.getElementById("openUsageBtn").addEventListener("click", async () => {
+  infoModalTitle.textContent = "Token Usage & Audit Logs";
+  const data = await api("/api/usage");
+  const uRows = (data.usage || []).map((u) => `<div>${esc(u.provider)} / ${esc(u.model)}: ${u.requests} reqs (${u.prompt_tokens} in, ${u.completion_tokens} out)</div>`).join("") || "<div>No usage recorded yet.</div>";
+  const aRows = (data.audit || []).slice(0, 12).map((a) => `<div style="font-size:0.78rem;color:#94a3b8">${esc(a.action)} — ${esc(a.detail_json)}</div>`).join("");
+  infoModalBody.innerHTML = `<strong>Usage</strong>${uRows}<strong style="margin-top:10px">Recent Audit Logs</strong>${aRows}`;
   infoModal.classList.remove("hidden");
-};
+});
 
-document.getElementById("logoutBtn").onclick = () => { sessionStorage.removeItem("aa_web_api_key"); apiKey = ""; authModal.classList.remove("hidden"); };
-authForm.onsubmit = async (e) => {
+/* Auth */
+const authBackendInput = document.getElementById("authBackendInput");
+if (authBackendInput) authBackendInput.value = apiBase;
+
+function applyBackendInput() {
+  if (!authBackendInput) return;
+  const val = authBackendInput.value.trim().replace(/\/+$/, "");
+  apiBase = val;
+  if (val) localStorage.setItem("aa_api_base", val);
+  else localStorage.removeItem("aa_api_base");
+}
+
+document.getElementById("logoutBtn").addEventListener("click", () => {
+  localStorage.removeItem("aa_token");
+  sessionStorage.removeItem("aa_token");
+  token = "";
+  if (authBackendInput) authBackendInput.value = apiBase;
+  authModal.classList.remove("hidden");
+});
+
+authForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   authErr.classList.add("hidden");
-  const candidate = document.getElementById("authPassInput").value.trim();
+  applyBackendInput();
   try {
-    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=5", { headers: { "x-goog-api-key": candidate } });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    apiKey = candidate;
-    sessionStorage.setItem("aa_web_api_key", apiKey);
+    const res = await fetch(apiUrl("/api/auth/login"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: document.getElementById("authUserInput").value, password: document.getElementById("authPassInput").value }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || "Login failed");
+    token = d.token;
+    localStorage.setItem("aa_token", token);
+    sessionStorage.setItem("aa_token", token);
     authModal.classList.add("hidden");
+    await loadConversations();
   } catch (err) {
-    authErr.textContent = `Invalid Gemini API key (${err.message})`;
+    authErr.textContent = err.message;
     authErr.classList.remove("hidden");
   }
-};
+});
+
+document.getElementById("registerBtn").addEventListener("click", async () => {
+  authErr.classList.add("hidden");
+  applyBackendInput();
+  try {
+    const res = await fetch(apiUrl("/api/auth/register"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: document.getElementById("authUserInput").value, password: document.getElementById("authPassInput").value }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || "Registration failed");
+    token = d.token;
+    localStorage.setItem("aa_token", token);
+    sessionStorage.setItem("aa_token", token);
+    authModal.classList.add("hidden");
+    await loadConversations();
+  } catch (err) {
+    authErr.textContent = err.message;
+    authErr.classList.remove("hidden");
+  }
+});
 
 syncModeUI();
-if (!conversations.length) createNewChat();
-else { activeConvId = conversations[0].id; renderConvList(); renderMessages(); }
-if (!apiKey) authModal.classList.remove("hidden");
+if (!token) {
+  authModal.classList.remove("hidden");
+} else {
+  loadConversations().catch(() => authModal.classList.remove("hidden"));
+}
